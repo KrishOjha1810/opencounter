@@ -27,8 +27,8 @@ TTS_VOICE = os.environ.get("OC_TTS_VOICE", "")       # path to piper .onnx; "" =
 # kokoro (default when its model is present) or piper
 TTS_ENGINE = os.environ.get("OC_TTS_ENGINE", "kokoro")
 # OpenCounter's own voice: a blend of two Kokoro Hindi voices
-KOKORO_VOICE = os.environ.get("OC_KOKORO_VOICE", "hf_alpha:0.5,hf_beta:0.5")
-KOKORO_SPEED = os.environ.get("OC_KOKORO_SPEED", "1.0")
+KOKORO_VOICE = os.environ.get("OC_KOKORO_VOICE", "hm_omega:0.6,hm_psi:0.4")
+KOKORO_SPEED = os.environ.get("OC_KOKORO_SPEED", "0.95")
 MODELS = Path(os.environ.get("OC_MODELS", ROOT / "models"))
 
 VISION_PROVIDER = os.environ.get("OC_VISION", "local")  # local | gemini
