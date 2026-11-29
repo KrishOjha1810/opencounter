@@ -4,7 +4,7 @@
 |---|---|---|---|
 | Oriserve Whisper-Hindi2Hinglish-Swift (CTranslate2 int8 conversion `MSpider3/whisper-hindi2hinglish-swift-ct2`, rev 484362f) | speech to text | Apache-2.0 | downloaded at build time, not in git |
 | faster-whisper, CTranslate2 | running the speech model | MIT | |
-| Kokoro v1.0 weights and voices (hexgrad/Kokoro-82M, ONNX export by thewh1teagle/kokoro-onnx) | default text to speech; OpenCounter's voice is a blend of `hf_alpha` and `hf_beta` | Apache-2.0 | run as a separate process (`app/speech/kokoro_worker.py`) |
+| Kokoro v1.0 weights and voices (hexgrad/Kokoro-82M, ONNX export by thewh1teagle/kokoro-onnx) | default text to speech; OpenCounter's voice is a blend of the male voices `hm_omega` (0.6) and `hm_psi` (0.4) | Apache-2.0 | run as a separate process (`app/speech/kokoro_worker.py`) |
 | `kokoro-onnx` | Kokoro runtime | MIT | in the worker process |
 | espeak-ng (via `espeakng-loader`, `phonemizer-fork`) | Hindi text to phonemes for Kokoro | GPL-3.0-or-later | only loaded in the separate worker process |
 | Piper (`piper-tts`, OHF-Voice/piper1-gpl) | text to speech | GPL-3.0-or-later | run as a separate process (`app/speech/piper_worker.py`) |
