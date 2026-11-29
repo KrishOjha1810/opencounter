@@ -1,0 +1,74 @@
+{
+  "supplier_id": "coolcorp",
+  "supplier_name": "Cool Beverages Distributor",
+  "supplier_gstin": "27DDDDD0000D1Z0",
+  "invoice_no": "CBD/2026/7731",
+  "invoice_date": "2026-11-28",
+  "rows": [
+    {
+      "raw_text": "COCA-COLA 250ML RGB 24 CRATE",
+      "item_id": "coke-250",
+      "hsn": "22021010",
+      "qty": 4,
+      "unit": "CS",
+      "rate": 314.4,
+      "gst_rate": 40.0,
+      "amount": 1257.6,
+      "unit_word": "crate",
+      "base_qty": 96
+    },
+    {
+      "raw_text": "COCA-COLA 750ML PET 24",
+      "item_id": "coke-750",
+      "hsn": "22021010",
+      "qty": 3,
+      "unit": "CS",
+      "rate": 628.8,
+      "gst_rate": 40.0,
+      "amount": 1886.4,
+      "unit_word": "peti",
+      "base_qty": 72
+    },
+    {
+      "raw_text": "COCA-COLA 2L PET 9",
+      "item_id": "coke-2l",
+      "hsn": "22021010",
+      "qty": 2,
+      "unit": "CS",
+      "rate": 583.2,
+      "gst_rate": 40.0,
+      "amount": 1166.4,
+      "unit_word": "peti",
+      "base_qty": 18
+    },
+    {
+      "raw_text": "THUMS UP 250ML RGB 24 CRATE",
+      "item_id": "thumsup-250",
+      "hsn": "22021010",
+      "qty": 2,
+      "unit": "CS",
+      "rate": 314.4,
+      "gst_rate": 40.0,
+      "amount": 628.8,
+      "unit_word": "crate",
+      "base_qty": 48
+    },
+    {
+      "raw_text": "COCA-COLA 2L PET",
+      "item_id": "coke-2l",
+      "hsn": "22021010",
+      "qty": 6,
+      "unit": "PCS",
+      "rate": 64.8,
+      "gst_rate": 40.0,
+      "amount": 388.8,
+      "unit_word": "pcs",
+      "base_qty": 6
+    }
+  ],
+  "taxable": 5328.0,
+  "cgst": 1065.6,
+  "sgst": 1065.6,
+  "round_off": -0.2,
+  "grand_total": 7459.0
+}

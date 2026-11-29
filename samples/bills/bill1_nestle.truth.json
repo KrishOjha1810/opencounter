@@ -1,0 +1,74 @@
+{
+  "supplier_id": "ganesh",
+  "supplier_name": "Shree Ganesh Agencies",
+  "supplier_gstin": "27AAAAA0000A1Z0",
+  "invoice_no": "SGA/26-27/0418",
+  "invoice_date": "2026-11-26",
+  "rows": [
+    {
+      "raw_text": "MAGGI 2-MIN NOODLES MASALA 70G 96N",
+      "item_id": "maggi-70",
+      "hsn": "19023010",
+      "qty": 5,
+      "unit": "CS",
+      "rate": 1190.4,
+      "gst_rate": 5.0,
+      "amount": 5952.0,
+      "unit_word": "peti",
+      "base_qty": 480
+    },
+    {
+      "raw_text": "MAGGI MASALA 4X70G 24N",
+      "item_id": "maggi-4pk",
+      "hsn": "19023010",
+      "qty": 3,
+      "unit": "CS",
+      "rate": 1152.0,
+      "gst_rate": 5.0,
+      "amount": 3456.0,
+      "unit_word": "peti",
+      "base_qty": 72
+    },
+    {
+      "raw_text": "MAGGI MASALA 12X70G FAMILY PACK",
+      "item_id": "maggi-12pk",
+      "hsn": "19023010",
+      "qty": 2,
+      "unit": "CTN",
+      "rate": 1112.0,
+      "gst_rate": 5.0,
+      "amount": 2224.0,
+      "unit_word": "peti",
+      "base_qty": 16
+    },
+    {
+      "raw_text": "MAGGI SPECIAL MASALA 70G 20/-",
+      "item_id": "maggi-special",
+      "hsn": "19023010",
+      "qty": 4,
+      "unit": "CS",
+      "rate": 1584.0,
+      "gst_rate": 5.0,
+      "amount": 6336.0,
+      "unit_word": "peti",
+      "base_qty": 384
+    },
+    {
+      "raw_text": "MAGGI MASALA 12X70G FAMILY PACK",
+      "item_id": "maggi-12pk",
+      "hsn": "19023010",
+      "qty": 6,
+      "unit": "PCS",
+      "rate": 139.0,
+      "gst_rate": 5.0,
+      "amount": 834.0,
+      "unit_word": "pcs",
+      "base_qty": 6
+    }
+  ],
+  "taxable": 18802.0,
+  "cgst": 470.05,
+  "sgst": 470.05,
+  "round_off": -0.1,
+  "grand_total": 19742.0
+}

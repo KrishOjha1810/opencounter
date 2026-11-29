@@ -1,0 +1,616 @@
+"""The Order line: a retailer's message becomes a confirmed, billed order.
+
+Flow (PLAN.md section 18.3, 18.4, 18.7):
+  message -> lines -> each line resolved against the catalogue AND the stock
+  -> at most one question at a time (which variant? / short, what to do?)
+  -> read-back -> "haan" -> stock reserved -> auto-bill if every guard passes,
+  else the owner's needs-attention queue -> bill -> stock goes out.
+Nothing is billed before a yes. Nobody swaps an item silently.
+"""
+import json
+from datetime import datetime
+
+from .. import catalog, config, db
+from ..nlu import answer, intent, parse
+from ..seed import data
+from ..speech import say
+from ..stock import book
+from .reply import Reply
+
+SURE, CHECK, ASK = "sure", "check", "ask"
+OPEN = ("clarifying", "awaiting_confirm")
+
+YES_NO = [{"id": "yes", "label": "Haan, sahi hai"},
+          {"id": "edit", "label": "Badlo"},
+          {"id": "cancel", "label": "Cancel"}]
+
+
+# ---------- reading the order ----------
+
+def party(pid: str) -> dict:
+    return db.one("SELECT * FROM party WHERE id = ?", pid)
+
+
+def open_order(pid: str):
+    return db.one("SELECT * FROM orders WHERE party_id = ? AND state IN "
+                  "('clarifying', 'awaiting_confirm') ORDER BY id DESC LIMIT 1",
+                  pid)
+
+
+def lines_of(order_id: int) -> list:
+    out = db.q("SELECT * FROM order_line WHERE order_id = ? ORDER BY pos",
+               order_id)
+    for l in out:
+        l["candidates"] = json.loads(l["candidates"] or "[]")
+        l["options"] = json.loads(l["options"] or "null")
+    return out
+
+
+def last_pick(pid: str, family: str) -> str | None:
+    r = db.one("SELECT l.item_id FROM order_line l JOIN orders o ON "
+               "o.id = l.order_id WHERE o.party_id = ? AND l.family = ? AND "
+               "o.state = 'billed' AND l.item_id IS NOT NULL "
+               "ORDER BY o.id DESC LIMIT 1", pid, family)
+    return r["item_id"] if r else None
+
+
+def sold_rank(item_id: str) -> float:
+    return book.sold_since(item_id)
+
+
+# ---------- resolving one line ----------
+
+def _unit_for(it: dict, unit: str | None) -> tuple[str, float, bool]:
+    """(unit word, base units per that unit, guessed?)"""
+    units = it["units"]
+    if unit and unit in units:
+        return unit, units[unit], False
+    if unit in ("piece", "pcs", "nag", "packet", "pkt") and it["base_unit"]:
+        return "packet", 1, unit not in units and False
+    if unit in ("case", "carton", "ctn", "cs") and "peti" in units:
+        return "peti", units["peti"], False
+    cword, csize = book.case_of(it)
+    return cword, csize, True
+
+
+def _price(l: dict, it: dict):
+    word, per, guessed = _unit_for(it, l.get("unit"))
+    qty = l.get("qty") or 1
+    l["unit"] = word
+    l["base_qty"] = round(qty * per, 3)
+    l["qty"] = qty
+    l["rate"] = it["rate"]
+    l["gst_rate"] = it["gst_rate"]
+    l["amount"] = round(l["base_qty"] * it["rate"], 2)
+    return guessed
+
+
+def resolve(order: dict, l: dict) -> dict:
+    """Decide item, confidence and any question for one parsed line.
+    l carries phrase, qty, unit, family, candidates (from the parser)."""
+    cat = catalog.by_id()
+    cands = [c for c in l.get("candidates", []) if c["item_id"] in cat]
+    l.setdefault("note", "")
+    if not cands:
+        l.update(item_id=None, confidence=ASK, status="unknown",
+                 note="item nahi mila", options=None, amount=0, base_qty=0)
+        return l
+    top = cands[0]
+    second = cands[1]["score"] if len(cands) > 1 else 0
+    family = l.get("family") or cat[top["item_id"]]["family"]
+    l["family"] = family
+    sure = top["score"] >= 85 and top["score"] - second >= 10
+    if sure:
+        l["item_id"] = top["item_id"]
+        l["confidence"] = SURE
+    else:
+        close = [c["item_id"] for c in cands
+                 if top["score"] - c["score"] <= 10] or [top["item_id"]]
+        fam_items = [i["id"] for i in catalog.items() if i["family"] == family]
+        pool = close if len(close) > 1 else fam_items
+        lp = last_pick(order["party_id"], family)
+        instock = [i for i in pool if book.available(i, order["id"]) > 0]
+        opts = list(dict.fromkeys(([lp] if lp in pool else []) + sorted(
+            instock, key=lambda i: (-sold_rank(i), cat[i]["mrp"]))))
+        # older MRP stock is offered before the newer one of the same pack
+        opts.sort(key=lambda i: (i != lp, cat[i]["mrp_batch"] == "new"))
+        opts = opts[:config.MAX_OPTIONS]
+        if not opts:
+            l.update(item_id=top["item_id"], confidence=CHECK,
+                     note="is family mein kuch stock mein nahi")
+        elif len(opts) == 1:
+            l.update(item_id=opts[0], confidence=CHECK,
+                     note=f"sirf {cat[opts[0]]['spoken']} hai")
+        else:
+            l.update(item_id=None, confidence=ASK,
+                     options={"kind": "variant", "items": opts, "last": lp})
+            return l
+    it = cat[l["item_id"]]
+    if _price(l, it) and l["confidence"] == SURE:
+        l["confidence"] = CHECK
+        l["note"] = (l["note"] + f" unit nahi bola, {l['unit']} maana").strip()
+    return stock_check(order, l)
+
+
+def stock_check(order: dict, l: dict) -> dict:
+    cat = catalog.by_id()
+    it = cat[l["item_id"]]
+    avail = book.available(it["id"], order["id"])
+    l["status"] = "ok"
+    if l["base_qty"] <= avail:
+        l["options"] = None
+        return l
+    siblings = [i["id"] for i in catalog.items()
+                if i["family"] == it["family"] and i["id"] != it["id"]
+                and book.available(i["id"], order["id"]) > 0]
+    swap = max(siblings, key=lambda i: book.available(i, order["id"]),
+               default=None)
+    l["options"] = {"kind": "short", "avail": max(avail, 0), "swap": swap}
+    l["confidence"] = ASK
+    return l
+
+
+# ---------- questions ----------
+
+def question(order: dict, l: dict) -> Reply:
+    cat = catalog.by_id()
+    p = party(order["party_id"])
+    o = l["options"]
+    if o["kind"] == "variant":
+        items = [cat[i] for i in o["items"]]
+        batches = {it["mrp_batch"] for it in items}
+        if batches == {"old", "new"} and len({it["mrp"] for it in items}) == 1:
+            ro = (f"{items[0]['spoken'].rsplit(' ', 1)[0]}: purana pack ya "
+                  "naya pack?")
+            hi = (f"{say.item_hi(items[0]['id']).rsplit(' ', 1)[0]}, "
+                  "पुराना पैक या नया पैक?")
+        else:
+            fam = items[0]["spoken"].split()[0]
+            parts_ro, parts_hi = [], []
+            for k, it in enumerate(items):
+                pre_ro = "Pichhli baar " if it["id"] == o.get("last") else ""
+                pre_hi = "पिछली बार वाला " if it["id"] == o.get("last") else ""
+                parts_ro.append(f"{pre_ro}{it['spoken']} ({it['mrp']:g} rupaye)")
+                parts_hi.append(f"{pre_hi}{say.item_hi(it['id'])}")
+            ro = f"{fam} kaunsa? " + ", ya ".join(parts_ro) + "?"
+            hi = (f"{say.item_hi(items[0]['id']).split()[0]} कौनसा? "
+                  + ", या ".join(parts_hi) + "?")
+        btns = [{"id": f"opt:{l['id']}:{k}", "label": cat[i]["spoken"]}
+                for k, i in enumerate(o["items"])]
+        return Reply(ro, hi, btns, order_id=order["id"], to=p["id"])
+    it = cat[l["item_id"]]
+    have_ro = book.in_cases(it, o["avail"]) if o["avail"] > 0 else ""
+    if o["avail"] > 0:
+        ro = f"{it['spoken']} sirf {have_ro} bacha hai. Utna bhej dein"
+        hi = f"{say.item_hi(it['id'])} सिर्फ {_hi_cases(it, o['avail'])} बचा है। उतना भेज दें"
+    else:
+        ro = f"{it['spoken']} abhi khatam hai."
+        hi = f"{say.item_hi(it['id'])} अभी खत्म है।"
+    btns = []
+    if o["avail"] > 0:
+        btns.append({"id": f"short:{l['id']}:available", "label": f"{have_ro} bhejo"})
+    if o.get("swap"):
+        sw = cat[o["swap"]]
+        ro += f", ya {sw['spoken']} de dein" if o["avail"] > 0 else f" {sw['spoken']} de dein?"
+        hi += f", या {say.item_hi(sw['id'])} दे दें" if o["avail"] > 0 else f" {say.item_hi(sw['id'])} दे दें?"
+        btns.append({"id": f"short:{l['id']}:swap", "label": f"{sw['spoken']} do"})
+    ro += ", ya baaki baad mein?" if o["avail"] > 0 else " Ya jab aayega tab bhejein?"
+    hi += ", या बाकी बाद में?" if o["avail"] > 0 else " या जब आएगा तब भेजें?"
+    btns.append({"id": f"short:{l['id']}:pending", "label": "Baad mein"})
+    return Reply(ro, hi, btns, order_id=order["id"], to=p["id"])
+
+
+def _hi_cases(it: dict, qty_base: float) -> str:
+    cword, csize = book.case_of(it)
+    whole, rest = divmod(int(round(qty_base)), int(csize) if csize > 1 else 1)
+    base_hi = say.unit_hi(book.unit_word_base(it))
+    if csize <= 1:
+        return f"{say.num_hi(qty_base)} {base_hi}"
+    if whole and rest:
+        return f"{say.num_hi(whole)} {say.unit_hi(cword)} और {say.num_hi(rest)} {base_hi}"
+    if whole:
+        return f"{say.num_hi(whole)} {say.unit_hi(cword)}"
+    return f"{say.num_hi(rest)} {base_hi}"
+
+
+def apply_answer(order: dict, l: dict, choice) -> bool:
+    """Apply an answer to the pending line. Returns False if not understood."""
+    cat = catalog.by_id()
+    o = l["options"]
+    if o["kind"] == "variant":
+        if choice is None or not (0 <= choice < len(o["items"])):
+            return False
+        l["item_id"] = o["items"][choice]
+        l["confidence"] = SURE
+        l["options"] = None
+        _price(l, cat[l["item_id"]])
+        stock_check(order, l)
+        save_line(l)
+        return True
+    if choice == "available":
+        it = cat[l["item_id"]]
+        per = it["units"].get(l["unit"], 1)
+        l["base_qty"] = o["avail"]
+        l["qty"] = round(o["avail"] / per, 3)
+        l["amount"] = round(l["base_qty"] * l["rate"], 2)
+        l["note"] = "jitna stock tha utna"
+    elif choice == "swap" and o.get("swap"):
+        new = cat[o["swap"]]
+        l["item_id"] = new["id"]
+        l["note"] = f"{cat[o['swap']]['spoken']} diya (badle mein)"
+        _price(l, new)
+        l["options"] = None
+        stock_check(order, l)
+        l["confidence"] = SURE if not l["options"] else ASK
+        save_line(l)
+        return True
+    elif choice == "pending":
+        l["status"] = "pending"
+        l["note"] = "baad mein bhejenge"
+    else:
+        return False
+    l["options"] = None
+    l["confidence"] = SURE
+    save_line(l)
+    return True
+
+
+# ---------- persistence ----------
+
+def save_line(l: dict):
+    db.run("UPDATE order_line SET item_id=?, qty=?, unit=?, base_qty=?, rate=?, "
+           "amount=?, gst_rate=?, confidence=?, candidates=?, options=?, note=?, "
+           "status=?, family=? WHERE id=?", l.get("item_id"), l.get("qty"),
+           l.get("unit"), l.get("base_qty"), l.get("rate"), l.get("amount"),
+           l.get("gst_rate"), l.get("confidence"),
+           json.dumps(l.get("candidates", [])), json.dumps(l.get("options")),
+           l.get("note", ""), l.get("status", "ok"), l.get("family"), l["id"])
+
+
+def add_line(order: dict, pos: int, pl: dict) -> dict:
+    lid = db.run("INSERT INTO order_line(order_id, pos, phrase, family, "
+                 "candidates) VALUES(?,?,?,?,?)", order["id"], pos,
+                 pl.get("phrase", ""), pl.get("family"),
+                 json.dumps(pl.get("candidates", [])))
+    l = dict(pl, id=lid, order_id=order["id"], pos=pos)
+    resolve(order, l)
+    save_line(l)
+    return l
+
+
+def refresh(order_id: int) -> dict:
+    o = db.one("SELECT * FROM orders WHERE id = ?", order_id)
+    ls = [l for l in lines_of(order_id) if l["status"] not in ("removed",)]
+    billable = [l for l in ls if l["item_id"] and l["status"] == "ok"]
+    from ..tally.xml import totals
+    t = totals([{"amount": l["amount"] or 0, "gst_rate": l["gst_rate"] or 0}
+                for l in billable]) if billable else {"grand": 0}
+    db.run("UPDATE orders SET total = ? WHERE id = ?", t["grand"], order_id)
+    o["total"] = t["grand"]
+    return o
+
+
+def set_state(order_id: int, state: str, **kw):
+    sets = ", ".join(f"{k} = ?" for k in kw)
+    db.run(f"UPDATE orders SET state = ?{', ' + sets if sets else ''} "
+           "WHERE id = ?", state, *kw.values(), order_id)
+    db.event("state", {"state": state, **{k: str(v) for k, v in kw.items()}},
+             order_id=order_id)
+
+
+# ---------- the conversation ----------
+
+def next_step(order: dict) -> list:
+    """Ask the next question, or read back if nothing is unclear."""
+    order = refresh(order["id"])
+    ls = lines_of(order["id"])
+    pending = [l for l in ls if l["options"] and l["status"] not in
+               ("removed", "unknown")]
+    if pending:
+        if order["clarify_turns"] >= config.MAX_CLARIFY_TURNS + len(ls):
+            set_state(order["id"], "needs_attention",
+                      attention=json.dumps(["sawaal ka jawab nahi mila"]))
+            return [Reply("Theek hai, malik se baat karke batate hain.",
+                          "ठीक है, मालिक से बात करके बताते हैं।",
+                          order_id=order["id"], to=order["party_id"])]
+        l = pending[0]
+        db.run("UPDATE orders SET pending_line = ?, clarify_turns = "
+               "clarify_turns + 1 WHERE id = ?", l["id"], order["id"])
+        set_state(order["id"], "clarifying")
+        return [question(order, l)]
+    set_state(order["id"], "awaiting_confirm", pending_line=None)
+    return [readback(order, ls)]
+
+
+def readback(order: dict, ls: list) -> Reply:
+    cat = catalog.by_id()
+    p = party(order["party_id"])
+    ro, hi, notes_ro, notes_hi = [], [], [], []
+    for l in ls:
+        if l["status"] == "unknown":
+            notes_ro.append(f"'{l['phrase']}' samajh nahi aaya")
+            notes_hi.append(f"{l['phrase']} समझ नहीं आया")
+            continue
+        if l["status"] == "removed" or not l["item_id"]:
+            continue
+        it = cat[l["item_id"]]
+        q_ro, q_hi = say.qty_pair(l["qty"], l["unit"])
+        if l["status"] == "pending":
+            notes_ro.append(f"{it['spoken']} baad mein")
+            notes_hi.append(f"{say.item_hi(it['id'])} बाद में")
+            continue
+        ro.append(f"{q_ro} {it['spoken']}")
+        hi.append(f"{q_hi} {say.item_hi(it['id'])}")
+    total = refresh(order["id"])["total"]
+    text = (f"{p['spoken']}, " + ", ".join(ro) +
+            f". Kul {say.rupees(total)} rupaye.")
+    speech = (f"{say.party_hi(p['id'], p['spoken'])}, " + ", ".join(hi) +
+              f"। कुल {say.num_hi(total)} रुपये।")
+    if notes_ro:
+        text += " (" + "; ".join(notes_ro) + ")"
+        speech += " " + "; ".join(notes_hi) + "।"
+    text += " Sahi hai?"
+    speech += " सही है?"
+    return Reply(text, speech, YES_NO, order_id=order["id"], to=p["id"])
+
+
+def new_order(pid: str, transcript: str, audio: str | None,
+              parsed: list) -> dict:
+    no = db.next_no("order")
+    ref = f"OC-{datetime.now():%Y%m%d}-{no:04d}"
+    oid = db.run("INSERT INTO orders(ref, party_id, state, created_at, "
+                 "transcript, audio) VALUES(?,?,?,?,?,?)", ref, pid,
+                 "clarifying", db.now(), transcript, audio)
+    order = db.one("SELECT * FROM orders WHERE id = ?", oid)
+    for k, pl in enumerate(parsed):
+        add_line(order, k, pl)
+    db.event("created", {"transcript": transcript}, order_id=oid)
+    return order
+
+
+def repeat_last(pid: str) -> list:
+    last = db.one("SELECT id FROM orders WHERE party_id = ? AND state = "
+                  "'billed' ORDER BY id DESC LIMIT 1", pid)
+    if not last:
+        return []
+    out = []
+    for l in lines_of(last["id"]):
+        if l["item_id"]:
+            out.append({"phrase": l["phrase"], "qty": l["qty"],
+                        "unit": l["unit"], "family": l["family"],
+                        "candidates": [{"item_id": l["item_id"], "score": 100}]})
+    return out
+
+
+async def on_message(pid: str, text: str, button: str | None = None,
+                     audio: str | None = None) -> list:
+    """Everything a retailer sends comes through here. Returns replies."""
+    p = party(pid)
+    if not p:
+        return [Reply("Aapka number hamare paas nahi hai. Malik ko bata diya.",
+                      "आपका नंबर हमारे पास नहीं है। मालिक को बता दिया।", to=pid)]
+    order = open_order(pid)
+    text = (text or "").strip()
+
+    if order and button == "cancel" or (order and text and intent.is_cancel(text)):
+        return cancel(order, "retailer")
+
+    if order and order["state"] == "clarifying":
+        l = next((x for x in lines_of(order["id"])
+                  if x["id"] == order["pending_line"]), None)
+        if l and l["options"]:
+            choice = None
+            if button and button.startswith(("opt:", "short:")):
+                parts = button.split(":")
+                choice = int(parts[2]) if parts[0] == "opt" else parts[2]
+            elif l["options"]["kind"] == "variant":
+                cat = catalog.by_id()
+                opts = [{"item_id": i, "spoken": cat[i]["spoken"],
+                         "mrp": cat[i]["mrp"], "aliases": cat[i]["aliases"],
+                         "mrp_batch": cat[i]["mrp_batch"],
+                         "last": i == l["options"].get("last")}
+                        for i in l["options"]["items"]]
+                choice = answer.pick_option(text, opts)
+            else:
+                choice = answer.pick_short(text)
+            if apply_answer(order, l, choice):
+                return next_step(order)
+            if text and parse.parse_order(text, catalog.items()) and \
+                    intent.classify(text) == "order" and choice is None:
+                pass  # falls through to a correction below
+            else:
+                again = question(order, l)
+                again.text = "Samajh nahi aaya. " + again.text
+                again.hi = "समझ नहीं आया। " + again.hi
+                db.run("UPDATE orders SET clarify_turns = clarify_turns + 1 "
+                       "WHERE id = ?", order["id"])
+                return [again]
+
+    if order and order["state"] in OPEN:
+        if button == "yes" or (text and intent.is_yes(text)):
+            return await confirm(order)
+        if button == "edit" or (text and intent.is_no(text) and not
+                                parse.parse_order(text, catalog.items())):
+            return [Reply("Kya badalna hai? Bol dijiye, jaise 'Maggi do peti'.",
+                          "क्या बदलना है? बोल दीजिए, जैसे मैगी दो पेटी।",
+                          order_id=order["id"], to=pid)]
+        parsed = parse.parse_order(text, catalog.items()) if text else []
+        if parsed:
+            correct(order, parsed)
+            return next_step(order)
+
+    kind = intent.classify(text) if text else "other"
+    if kind == "greeting" and not parse.parse_order(text, catalog.items()):
+        return [Reply(f"Namaste {p['spoken']}! Order bol dijiye, jaise "
+                      "'Maggi do peti, Parle-G das wala ek peti'.",
+                      f"नमस्ते {say.party_hi(p['id'], p['spoken'])}! ऑर्डर बोल दीजिए।",
+                      to=pid)]
+    if kind == "balance":
+        return [Reply(f"{p['spoken']}, aapka baaki {say.rupees(p['outstanding'])} "
+                      "rupaye hai.",
+                      f"{say.party_hi(p['id'], p['spoken'])}, आपका बाकी "
+                      f"{say.num_hi(p['outstanding'])} रुपये है।", to=pid)]
+    parsed = repeat_last(pid) if kind == "repeat" else []
+    if kind == "repeat" and parsed:
+        extra = [x for x in parse.parse_order(text, catalog.items())]
+        parsed = merge(parsed, extra)
+    elif not parsed:
+        parsed = parse.parse_order(text, catalog.items()) if text else []
+    if not parsed:
+        if not text:
+            return [Reply("Awaaz saaf nahi aayi, ek baar phir boliye.",
+                          "आवाज़ साफ नहीं आई, एक बार फिर बोलिए।", to=pid)]
+        return [Reply("Samajh nahi aaya. Order aise boliye: 'Maggi do peti'.",
+                      "समझ नहीं आया। ऑर्डर ऐसे बोलिए, मैगी दो पेटी।", to=pid)]
+    order = new_order(pid, text, audio, parsed)
+    return next_step(order)
+
+
+def merge(base: list, extra: list) -> list:
+    """'Kal wala repeat, bas Maggi 2 peti zyada': later lines win by family."""
+    out = list(base)
+    for e in extra:
+        fam = e.get("family")
+        hit = next((b for b in out if fam and b.get("family") == fam), None)
+        if hit:
+            hit.update({k: v for k, v in e.items() if v is not None
+                        and k in ("qty", "unit")})
+        else:
+            out.append(e)
+    return out
+
+
+def correct(order: dict, parsed: list):
+    """A spoken correction: same family changes that line, new family adds."""
+    ls = lines_of(order["id"])
+    for pl in parsed:
+        fam = pl.get("family")
+        hit = next((l for l in ls if fam and l["family"] == fam
+                    and l["status"] != "removed"), None)
+        if hit and pl.get("remove"):
+            hit["status"] = "removed"
+            save_line(hit)
+            continue
+        if hit:
+            hit["qty"] = pl.get("qty") or hit["qty"]
+            hit["unit"] = pl.get("unit") or hit["unit"]
+            cands = pl.get("candidates") or []
+            # a more specific mention replaces the item; a family-only one
+            # keeps what was chosen
+            if cands and cands[0]["score"] >= 85 and (
+                    len(cands) < 2 or cands[0]["score"] - cands[1]["score"] >= 10):
+                hit["candidates"] = cands
+                hit["item_id"] = None
+            else:
+                hit["candidates"] = [{"item_id": hit["item_id"], "score": 100}] \
+                    if hit["item_id"] else cands
+            hit["options"] = None
+            resolve(order, hit)
+            save_line(hit)
+        elif not pl.get("remove"):
+            add_line(order, len(ls), pl)
+    db.event("corrected", {"lines": len(parsed)}, order_id=order["id"])
+
+
+def cancel(order: dict, who: str) -> list:
+    book.release(order["id"])
+    set_state(order["id"], "cancelled")
+    return [Reply("Order cancel kar diya.", "ऑर्डर कैंसल कर दिया।",
+                  order_id=order["id"], to=order["party_id"])]
+
+
+# ---------- confirm and bill ----------
+
+def guards(order: dict) -> list:
+    """Why this order cannot bill itself. Empty means auto-bill is safe."""
+    o = refresh(order["id"])
+    p = party(o["party_id"])
+    ls = lines_of(o["id"])
+    why = []
+    if any(l["status"] == "unknown" for l in ls):
+        why.append("ek item samajh nahi aaya")
+    if any(l["confidence"] == ASK and l["status"] == "ok" for l in ls):
+        why.append("ek line ka sawaal baaki")
+    for l in ls:
+        if l["item_id"] and l["status"] == "ok" and \
+                l["base_qty"] > book.available(l["item_id"], o["id"]) + 1e-9:
+            why.append(f"{catalog.by_id()[l['item_id']]['spoken']} stock kam")
+    if p["outstanding"] + o["total"] > p["credit_limit"]:
+        why.append(f"credit limit paar (baaki {say.rupees(p['outstanding'])}, "
+                   f"limit {say.rupees(p['credit_limit'])})")
+    if o["total"] > config.HIGH_VALUE_CAP:
+        why.append(f"bada order (Rs {say.rupees(o['total'])})")
+    if not config.AUTO_BILL:
+        why.append("auto-bill band hai")
+    if not [l for l in ls if l["item_id"] and l["status"] == "ok"]:
+        why.append("bill karne ko kuch nahi")
+    return why
+
+
+async def confirm(order: dict) -> list:
+    ls = lines_of(order["id"])
+    book.reserve(order["id"], [(l["item_id"], l["base_qty"]) for l in ls
+                               if l["item_id"] and l["status"] == "ok"])
+    db.run("UPDATE orders SET confirmed_at = ? WHERE id = ?", db.now(),
+           order["id"])
+    why = guards(order)
+    if not why:
+        return await bill(order["id"], "auto")
+    set_state(order["id"], "needs_attention", attention=json.dumps(why,
+              ensure_ascii=False))
+    p = party(order["party_id"])
+    o = refresh(order["id"])
+    owner = db.one("SELECT phone FROM staff WHERE role = 'owner' LIMIT 1")
+    return [
+        Reply("Order mil gaya. Malik dekh kar bill banayenge, thodi der mein "
+              "batate hain.",
+              "ऑर्डर मिल गया। मालिक देख कर बिल बनाएंगे, थोड़ी देर में बताते हैं।",
+              order_id=order["id"], to=p["id"]),
+        Reply(f"{p['display']} ka order ({o['ref'][-4:]}), Rs {say.rupees(o['total'])}: "
+              + "; ".join(why) + ". Bill banaun?",
+              f"{say.party_hi(p['id'], p['spoken'])} का ऑर्डर, कुल "
+              f"{say.num_hi(o['total'])} रुपये, देखना है। बिल बनाऊं?",
+              [{"id": f"bill:{order['id']}", "label": "Bill banao"},
+               {"id": f"hold:{order['id']}", "label": "Ruko"}],
+              order_id=order["id"], line="owner",
+              to=owner["phone"] if owner else None),
+    ]
+
+
+async def bill(order_id: int, actor: str) -> list:
+    from ..tally import client, xml
+    o = refresh(order_id)
+    if o["state"] == "billed":
+        return []
+    cat = catalog.by_id()
+    p = party(o["party_id"])
+    ls = [l for l in lines_of(order_id) if l["item_id"] and l["status"] == "ok"]
+    bill_no = db.next_no("bill", 1001)
+    book.bill(order_id, [(l["item_id"], l["base_qty"]) for l in ls], actor)
+    db.run("UPDATE party SET outstanding = outstanding + ? WHERE id = ?",
+           o["total"], p["id"])
+    set_state(order_id, "billed", billed_at=db.now(), bill_no=bill_no,
+              tally_status="queued")
+    tlines = [{"item_name": cat[l["item_id"]]["tally_name"],
+               "unit_tally": cat[l["item_id"]]["base_unit"],
+               "base_qty": l["base_qty"], "rate": l["rate"],
+               "amount": l["amount"], "gst_rate": l["gst_rate"]} for l in ls]
+    remote = f"OC-SALE-{o['ref']}"
+    x = xml.sales(data.COMPANY["tally_company"],
+                  datetime.now().strftime("%Y%m%d"), str(bill_no), remote,
+                  p["tally_name"], tlines,
+                  f"Voice order {o['ref']}: {o['transcript'] or ''}",
+                  order=config.TALLY_VOUCHER == "sales_order")
+    ob = client.enqueue("sale", order_id, remote, x)
+    res = await client.deliver(ob)
+    db.run("UPDATE orders SET tally_status = ?, tally_voucher = ?, "
+           "tally_error = ? WHERE id = ?", res["status"],
+           str(res.get("voucher_no") or ""), res.get("error", ""), order_id)
+    out = [Reply(f"Bill ban gaya. Number {bill_no}, kul Rs {say.rupees(o['total'])}. "
+                 "Dhanyavaad!",
+                 f"बिल बन गया। नंबर {say.num_hi(bill_no % 1000)}, कुल "
+                 f"{say.num_hi(o['total'])} रुपये। धन्यवाद!",
+                 order_id=order_id, to=p["id"])]
+    from . import alerts
+    out += alerts.after_sale([l["item_id"] for l in ls])
+    return out

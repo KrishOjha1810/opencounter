@@ -1,0 +1,100 @@
+{
+  "supplier_id": "mahalaxmi",
+  "supplier_name": "Mahalaxmi Traders",
+  "supplier_gstin": "27BBBBB0000B1Z0",
+  "invoice_no": "MT-2611",
+  "invoice_date": "2026-11-27",
+  "rows": [
+    {
+      "raw_text": "PARLE-G GLUCO 5/- NEW PACK 144N",
+      "item_id": "parleg-5-new",
+      "hsn": "19053100",
+      "qty": 6,
+      "unit": "CTN",
+      "rate": 590.4,
+      "gst_rate": 5.0,
+      "amount": 3542.4,
+      "unit_word": "peti",
+      "base_qty": 864
+    },
+    {
+      "raw_text": "PARLE-G 10/- 72N",
+      "item_id": "parleg-10",
+      "hsn": "19053100",
+      "qty": 10,
+      "unit": "CTN",
+      "rate": 597.6,
+      "gst_rate": 5.0,
+      "amount": 5976.0,
+      "unit_word": "peti",
+      "base_qty": 720
+    },
+    {
+      "raw_text": "PARLE-G 20/- 48N",
+      "item_id": "parleg-20",
+      "hsn": "19053100",
+      "qty": 4,
+      "unit": "CTN",
+      "rate": 796.8,
+      "gst_rate": 5.0,
+      "amount": 3187.2,
+      "unit_word": "peti",
+      "base_qty": 192
+    },
+    {
+      "raw_text": "GOOD DAY BUTTER 5/- 120N",
+      "item_id": "goodday-butter-5",
+      "hsn": "19053100",
+      "qty": 3,
+      "unit": "CTN",
+      "rate": 492.0,
+      "gst_rate": 5.0,
+      "amount": 1476.0,
+      "unit_word": "peti",
+      "base_qty": 360
+    },
+    {
+      "raw_text": "GOOD DAY CASHEW 10/- 72N",
+      "item_id": "goodday-kaju-10",
+      "hsn": "19053100",
+      "qty": 2,
+      "unit": "CTN",
+      "rate": 597.6,
+      "gst_rate": 5.0,
+      "amount": 1195.2,
+      "unit_word": "peti",
+      "base_qty": 144
+    },
+    {
+      "raw_text": "PARLE-G 20/- 48N",
+      "item_id": "parleg-20",
+      "hsn": "19053100",
+      "qty": 24,
+      "unit": "PCS",
+      "rate": 16.6,
+      "gst_rate": 5.0,
+      "amount": 398.4,
+      "unit_word": "pcs",
+      "base_qty": 24
+    },
+    {
+      "raw_text": "PARLE-G 5/- 144N",
+      "item_id": null,
+      "hsn": "19053100",
+      "qty": 2,
+      "unit": "CTN",
+      "rate": 590.4,
+      "gst_rate": 5.0,
+      "amount": 1180.8,
+      "ambiguous_between": [
+        "parleg-5-new",
+        "parleg-5-old"
+      ]
+    }
+  ],
+  "taxable": 16956.0,
+  "cgst": 423.9,
+  "sgst": 423.9,
+  "round_off": 0.2,
+  "grand_total": 17804.0
+}

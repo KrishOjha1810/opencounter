@@ -1,0 +1,21 @@
+# docker compose up --build   then open http://localhost:8080
+# No keys needed. Speech, OCR and the mock Tally all run on this machine.
+services:
+  app:
+    build: .
+    image: opencounter:local
+    ports: ["8080:8080"]
+    environment:
+      OC_TALLY_URL: http://mocktally:9000
+      # Optional: point at a real TallyPrime instead (Windows PC, port 9000)
+      # OC_TALLY_URL: http://192.168.1.20:9000
+      # Optional: cloud vision for bill photos
+      # OC_VISION: gemini
+      # GEMINI_API_KEY: ...
+    depends_on: [mocktally]
+    restart: unless-stopped
+  mocktally:
+    image: opencounter:local
+    command: ["uvicorn", "mocktally.server:app", "--host", "0.0.0.0", "--port", "9000"]
+    ports: ["9000:9000"]
+    restart: unless-stopped

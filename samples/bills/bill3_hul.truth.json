@@ -1,0 +1,96 @@
+{
+  "supplier_id": "omsai",
+  "supplier_name": "Om Sai Enterprises",
+  "supplier_gstin": "27CCCCC0000C1Z0",
+  "invoice_no": "OSE/1187",
+  "invoice_date": "2026-11-28",
+  "rows": [
+    {
+      "raw_text": "SURF EXCEL EASY WASH 1KG",
+      "item_id": "surf-1kg",
+      "hsn": "34022010",
+      "qty": 2,
+      "unit": "CS",
+      "rate": 2460.0,
+      "gst_rate": 18.0,
+      "amount": 4920.0,
+      "unit_word": "peti",
+      "base_qty": 40
+    },
+    {
+      "raw_text": "SURF EXCEL EASY WASH 500G",
+      "item_id": "surf-500",
+      "hsn": "34022010",
+      "qty": 3,
+      "unit": "CS",
+      "rate": 2460.0,
+      "gst_rate": 18.0,
+      "amount": 7380.0,
+      "unit_word": "peti",
+      "base_qty": 120
+    },
+    {
+      "raw_text": "LUX SOAP ROSE 100G",
+      "item_id": "lux-pink",
+      "hsn": "34011110",
+      "qty": 1,
+      "unit": "CS",
+      "rate": 2268.0,
+      "gst_rate": 5.0,
+      "amount": 2268.0,
+      "unit_word": "peti",
+      "base_qty": 72
+    },
+    {
+      "raw_text": "LIFEBUOY TOTAL 56G 10/-",
+      "item_id": "lifebuoy-small",
+      "hsn": "34011110",
+      "qty": 2,
+      "unit": "CS",
+      "rate": 1296.0,
+      "gst_rate": 5.0,
+      "amount": 2592.0,
+      "unit_word": "peti",
+      "base_qty": 288
+    },
+    {
+      "raw_text": "CLINIC PLUS SHAMPOO RS 1 SACHET",
+      "item_id": "clinicplus-1",
+      "hsn": "33051090",
+      "qty": 2,
+      "unit": "BOX",
+      "rate": 825.6,
+      "gst_rate": 5.0,
+      "amount": 1651.2,
+      "unit_word": "box",
+      "base_qty": 1920
+    },
+    {
+      "raw_text": "VIM BAR 10/-",
+      "item_id": "vim-bar-10",
+      "hsn": "34052000",
+      "qty": 4,
+      "unit": "BOX",
+      "rate": 388.8,
+      "gst_rate": 18.0,
+      "amount": 1555.2,
+      "unit_word": "box",
+      "base_qty": 192
+    },
+    {
+      "raw_text": "VASELINE LOTION 100ML",
+      "item_id": null,
+      "hsn": "33049990",
+      "qty": 12,
+      "unit": "PCS",
+      "rate": 85.0,
+      "gst_rate": 18.0,
+      "amount": 1020.0
+    }
+  ],
+  "taxable": 21386.4,
+  "cgst": 1501.55,
+  "sgst": 1501.55,
+  "round_off": 0.5,
+  "grand_total": 24390.0
+}
