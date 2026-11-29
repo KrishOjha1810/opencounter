@@ -40,7 +40,7 @@ CREATE TABLE IF NOT EXISTS orders(
   total REAL DEFAULT 0, created_at TEXT, confirmed_at TEXT, billed_at TEXT,
   bill_no INTEGER, clarify_turns INTEGER DEFAULT 0, transcript TEXT,
   audio TEXT, attention TEXT, tally_status TEXT, tally_voucher TEXT,
-  tally_error TEXT, pending_line INTEGER);
+  tally_error TEXT, pending_line INTEGER, misses INTEGER DEFAULT 0);
 CREATE TABLE IF NOT EXISTS order_line(
   id INTEGER PRIMARY KEY, order_id INTEGER, pos INTEGER, phrase TEXT,
   family TEXT, item_id TEXT, qty REAL, unit TEXT, base_qty REAL,

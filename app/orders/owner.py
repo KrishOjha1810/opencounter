@@ -9,7 +9,7 @@ from ..nlu import answer, owner as nlu_owner
 from ..seed import data
 from ..speech import say
 from ..stock import book
-from . import service
+from . import service, state
 from .reply import Reply
 
 PENDING: dict = {}          # phone -> {"kind": "count", ...}
@@ -56,10 +56,11 @@ def save_pline(l: dict):
 
 
 def recalc(pid: int) -> dict:
-    ls = plines(pid)
-    total = round(sum((l["amount"] or 0) * (1 + (l["gst_rate"] or 0) / 100)
-                      for l in ls if l["item_id"]), 2)
-    db.run("UPDATE purchase SET total = ? WHERE id = ?", round(total), pid)
+    from ..tally.xml import totals
+    ls = [l for l in plines(pid) if l["item_id"] and (l["base_qty"] or 0) > 0]
+    total = totals([{"amount": round(l["amount"] or 0, 2),
+                     "gst_rate": l["gst_rate"] or 0} for l in ls])["grand"] if ls else 0
+    db.run("UPDATE purchase SET total = ? WHERE id = ?", total, pid)
     return db.one("SELECT * FROM purchase WHERE id = ?", pid)
 
 
@@ -195,6 +196,10 @@ def purchase_readback(p: dict, phone: str) -> list:
         hi = ("यह कौनसा है? " + ", या ".join(say.item_hi(it["id"]) for it in items) + "?")
         btns = [{"id": f"popt:{l['id']}:{k}", "label": it["spoken"]}
                 for k, it in enumerate(items)]
+        btns.append({"id": f"popt:{l['id']}:none", "label": "Ye hamara item nahi"})
+        ro += " Ya ye hamara item nahi?"
+        hi += " या यह हमारा आइटम नहीं?"
+        state.ask(phone, "purchase_q", purchase_id=p["id"], line_id=l["id"])
         return [Reply(ro, hi, btns, purchase_id=p["id"], line="owner", to=phone)]
     good = [l for l in ls if l["item_id"]]
     unknown = [l for l in ls if not l["item_id"]]
@@ -208,8 +213,8 @@ def purchase_readback(p: dict, phone: str) -> list:
         parts_ro.append(f"{q_ro} {it['spoken']}")
         parts_hi.append(f"{q_hi} {say.item_hi(it['id'])}")
     more = len(good) - 6
-    ro = head_ro + ", ".join(parts_ro) + (f", aur {more} aur" if more > 0 else "")
-    hi = head_hi + ", ".join(parts_hi) + (f", और {say.num_hi(more)} और" if more > 0 else "")
+    ro = head_ro + ", ".join(parts_ro) + (f", aur {more} cheezein" if more > 0 else "")
+    hi = head_hi + ", ".join(parts_hi) + (f", और {say.num_hi(more)} चीज़ें" if more > 0 else "")
     ro += f". Kul Rs {say.rupees(p['total'])}."
     hi += f"। कुल {say.num_hi(p['total'])} रुपये।"
     if p["source"] == "photo" and p.get("printed_total"):
@@ -225,6 +230,7 @@ def purchase_readback(p: dict, phone: str) -> list:
         hi += f" {say.num_hi(len(unknown))} चीज़ें हमारी लिस्ट में नहीं हैं, इन्हें छोड़ दूंगा।"
     ro += " Stock chadha doon?"
     hi += " स्टॉक चढ़ा दूं?"
+    state.ask(phone, "purchase", purchase_id=p["id"])
     btns = [{"id": f"pconfirm:{p['id']}", "label": "Haan, chadha do"},
             {"id": f"pcancel:{p['id']}", "label": "Cancel"}]
     return [Reply(ro, hi, btns, purchase_id=p["id"], line="owner", to=phone)]
@@ -235,6 +241,12 @@ async def confirm_purchase(pid: int, phone: str) -> list:
     p = recalc(pid)
     if p["state"] != "reviewing":
         return []
+    if any(l["options"] for l in plines(pid)):
+        return [Reply("Pehle upar wale sawaal ka jawab dijiye.",
+                      "पहले ऊपर वाले सवाल का जवाब दीजिए।")]
+    if not [l for l in plines(pid) if l["item_id"]]:
+        return [Reply("Is bill mein hamara koi item nahi mila, kuch nahi chadhaya.",
+                      "इस बिल में हमारा कोई आइटम नहीं मिला।")]
     cat = catalog.by_id()
     ls = [l for l in plines(pid) if l["item_id"] and (l["base_qty"] or 0) > 0]
     for l in ls:
@@ -248,7 +260,7 @@ async def confirm_purchase(pid: int, phone: str) -> list:
     tl = [{"item_name": cat[l["item_id"]]["tally_name"],
            "unit_tally": cat[l["item_id"]]["base_unit"],
            "base_qty": l["base_qty"], "rate": round(l["amount"] / l["base_qty"], 2),
-           "amount": round(round(l["amount"] / l["base_qty"], 2) * l["base_qty"], 2),
+           "amount": round(l["amount"], 2),
            "gst_rate": l["gst_rate"] or 0} for l in ls]
     remote = f"OC-PUR-{p['ref']}"
     xm = xml.purchase(data.COMPANY["tally_company"],
@@ -262,16 +274,22 @@ async def confirm_purchase(pid: int, phone: str) -> list:
            "tally_error = ? WHERE id = ?", res["status"],
            str(res.get("voucher_no") or ""), res.get("error", ""), pid)
     n = len(ls)
-    return [Reply(f"Stock chadha diya: {n} cheezein. Tally mein purchase "
+    state.done(phone)
+    word_ro, word_hi = ("cheez", "चीज़") if n == 1 else ("cheezein", "चीज़ें")
+    return [Reply(f"Stock chadha diya: {n} {word_ro}. Tally mein purchase "
                   f"{'ban gayi' if res['ok'] else 'queue mein hai'}.",
-                  f"स्टॉक चढ़ा दिया, {say.num_hi(n)} चीज़ें।",
+                  f"स्टॉक चढ़ा दिया, {say.num_hi(n)} {word_hi}।",
                   purchase_id=pid, line="owner", to=phone)]
 
 
 def learn_alias(supplier_id: str, l: dict):
     from ..ocr import match
+    if (l.get("unit_raw") or "").upper() in ("PCS", "NOS", "PC", "PIECE"):
+        return
     key = match.raw_norm(l["raw_text"])
     per = (l["base_qty"] / l["qty"]) if l.get("qty") else 1
+    if per <= 1:
+        return
     db.run("INSERT INTO supplier_alias(supplier_id, raw_norm, item_id, unit_word, "
            "base_qty, hits, last_used) VALUES(?,?,?,?,?,1,?) ON CONFLICT"
            "(supplier_id, raw_norm) DO UPDATE SET item_id = excluded.item_id, "
@@ -335,7 +353,8 @@ def summary_answer() -> Reply:
     att = by.get("needs_attention", {"n": 0})["n"]
     low = len(book.low_items())
     ro = (f"Aaj {n} order aaye, {billed['n']} ka bill bana, kul Rs "
-          f"{say.rupees(billed['v'])}. {att} aapke dekhne ko. {low} item kam hain.")
+          f"{say.rupees(billed['v'])}." + (f" {att} aapke dekhne ko." if att else "")
+          + f" {low} item kam hain.")
     hi = (f"आज {say.num_hi(n)} ऑर्डर आए, {say.num_hi(billed['n'])} का बिल बना, कुल "
           f"{say.num_hi(billed['v'])} रुपये। {say.num_hi(att)} आपके देखने को। "
           f"{say.num_hi(low)} चीज़ें कम हैं।")
@@ -353,8 +372,18 @@ async def on_message(phone: str, text: str = "", button: str | None = None,
                       to=phone)]
     out = await _handle(phone, text or "", button, image)
     for r in out:
-        r.line = "owner"
-        r.to = r.to or phone
+        if r.to in (None, phone):        # replies to this staff member
+            r.line, r.to = "owner", phone
+    return out
+
+
+async def _bill_and_tell(order_id: int, phone: str) -> list:
+    out = await service.bill(order_id, phone)
+    state.done(phone)
+    if any(r.to not in (None, phone) for r in out):   # the retailer was told
+        o = db.one("SELECT ref, bill_no FROM orders WHERE id = ?", order_id)
+        out.insert(0, Reply(f"Bill bana diya (number {o['bill_no']}), dukaan ko bata diya.",
+                            "बिल बना दिया, दुकान को बता दिया।"))
     return out
 
 
@@ -362,28 +391,42 @@ async def _handle(phone, text, button, image) -> list:
     if button:
         kind, _, rest = button.partition(":")
         if kind == "bill":
-            return await service.bill(int(rest), phone)
+            return await _bill_and_tell(int(rest), phone)
         if kind == "hold":
-            return [Reply("Theek hai, ruka hua hai.", "ठीक है, रुका हुआ है।")]
+            state.done(phone)
+            db.event("held", {"by": phone}, order_id=int(rest))
+            return [Reply("Theek hai, order ruka hua hai. Desk par 'Bill banao' se "
+                          "baad mein bana sakte hain.", "ठीक है, ऑर्डर रुका हुआ है।")]
         if kind == "pconfirm":
             return await confirm_purchase(int(rest), phone)
         if kind == "pcancel":
-            db.run("UPDATE purchase SET state = 'cancelled' WHERE id = ?", int(rest))
+            db.run("UPDATE purchase SET state = 'cancelled' WHERE id = ? AND "
+                   "state = 'reviewing'", int(rest))
+            state.done(phone)
             return [Reply("Cancel kar diya.", "कैंसल कर दिया।")]
         if kind == "popt":
             lid, k = rest.split(":")
-            return _pick_purchase(phone, int(lid), int(k))
+            return _pick_purchase(phone, int(lid), None if k == "none" else int(k))
         if kind == "count_yes":
             return _apply_count(phone)
+        if kind == "count_no":
+            PENDING.pop(phone, None)
+            state.done(phone)
+            return [Reply("Theek hai, book jaisi thi waisi hai.", "ठीक है।")]
     if image:
         name, path = image
         p = from_photo(phone, name, path)
         return purchase_readback(p, phone)
 
+    asked = state.last(phone)
     p = open_purchase(phone)
-    if p and p.get("pending_line"):
+    if asked.get("kind") == "purchase_q" and p and p.get("pending_line"):
         l = next((x for x in plines(p["id"]) if x["id"] == p["pending_line"]), None)
         if l and l["options"]:
+            low = text.lower()
+            if any(w in low for w in ("koi nahi", "hamara nahi", "nahi hai hamara",
+                                      "list mein nahi", "chhod do", "chhodo")):
+                return _pick_purchase(phone, l["id"], None)
             cat = catalog.by_id()
             opts = [{"item_id": i, "spoken": cat[i]["spoken"], "mrp": cat[i]["mrp"],
                      "aliases": cat[i]["aliases"], "mrp_batch": cat[i]["mrp_batch"],
@@ -394,28 +437,33 @@ async def _handle(phone, text, button, image) -> list:
 
     parsed = nlu_owner.parse_owner(text, catalog.items())
     it_ = parsed.get("intent")
-    if it_ == "yes":
-        if p:
-            return await confirm_purchase(p["id"], phone)
-        if PENDING.get(phone, {}).get("kind") == "count":
+    if it_ in ("yes", "approve"):
+        kind = asked.get("kind")
+        if it_ == "approve" or kind == "bill":
+            oid = asked.get("order_id") if kind == "bill" else None
+            if oid is None:
+                att = db.one("SELECT id FROM orders WHERE state = 'needs_attention' "
+                             "ORDER BY id DESC LIMIT 1")
+                oid = att["id"] if att else None
+            if oid:
+                return await _bill_and_tell(oid, phone)
+            return [Reply("Koi order ruka hua nahi hai.", "कोई ऑर्डर रुका हुआ नहीं है।")]
+        if kind == "count" or PENDING.get(phone, {}).get("kind") == "count":
             return _apply_count(phone)
-        att = db.one("SELECT id FROM orders WHERE state = 'needs_attention' "
-                     "ORDER BY id LIMIT 1")
-        if att:
-            return await service.bill(att["id"], phone)
+        if kind == "purchase_q":
+            return [Reply("Pehle bataiye ye kaunsa item hai, ya 'ye hamara item nahi'.",
+                          "पहले बताइए यह कौनसा आइटम है।")]
+        if kind == "purchase" and p:
+            return await confirm_purchase(p["id"], phone)
         return [Reply("Kis cheez ke liye haan? " + HELP, HELP_HI)]
     if it_ in ("no", "cancel"):
-        if p:
+        if asked.get("kind") in ("purchase", "purchase_q") and p:
             db.run("UPDATE purchase SET state = 'cancelled' WHERE id = ?", p["id"])
+            state.done(phone)
             return [Reply("Cancel kar diya.", "कैंसल कर दिया।")]
         PENDING.pop(phone, None)
+        state.done(phone)
         return [Reply("Theek hai.", "ठीक है।")]
-    if it_ == "approve":
-        att = db.one("SELECT id FROM orders WHERE state = 'needs_attention' "
-                     "ORDER BY id LIMIT 1")
-        if att:
-            return await service.bill(att["id"], phone)
-        return [Reply("Koi order ruka hua nahi hai.", "कोई ऑर्डर रुका हुआ नहीं है।")]
     if it_ == "stock_in" and parsed.get("lines"):
         p = from_voice(phone, parsed["lines"], text)
         return purchase_readback(p, phone)
@@ -430,11 +478,18 @@ async def _handle(phone, text, button, image) -> list:
     return [Reply("Samajh nahi aaya. " + HELP, "समझ नहीं आया। " + HELP_HI)]
 
 
-def _pick_purchase(phone: str, lid: int, k: int) -> list:
+def _pick_purchase(phone: str, lid: int, k) -> list:
     cat = catalog.by_id()
     l = db.one("SELECT * FROM purchase_line WHERE id = ?", lid)
     l["options"] = json.loads(l["options"] or "null")
     l["candidates"] = json.loads(l["candidates"] or "[]")
+    if l["options"] and k is None:          # not one of our items: set aside
+        p = db.one("SELECT * FROM purchase WHERE id = ?", l["purchase_id"])
+        l.update(item_id=None, options=None, confidence="ask",
+                 note="hamara item nahi, chhod diya")
+        save_pline(l)
+        db.run("UPDATE purchase SET pending_line = NULL WHERE id = ?", p["id"])
+        return purchase_readback(recalc(p["id"]), phone)
     if not l["options"] or not (0 <= k < len(l["options"]["items"])):
         return [Reply("Samajh nahi aaya.", "समझ नहीं आया।")]
     iid = l["options"]["items"][k]
@@ -469,6 +524,7 @@ def _ask_count(phone: str, l: dict) -> list:
     diff = counted - oh
     PENDING[phone] = {"kind": "count", "item_id": it["id"], "diff": diff,
                       "counted": counted}
+    state.ask(phone, "count", item_id=it["id"])
     if abs(diff) < 1e-9:
         PENDING.pop(phone, None)
         return [Reply(f"{it['spoken']}: book mein bhi {book.in_cases(it, oh)} hai. "
@@ -487,6 +543,7 @@ def _ask_count(phone: str, l: dict) -> list:
 
 def _apply_count(phone: str) -> list:
     pc = PENDING.pop(phone, None)
+    state.done(phone)
     if not pc:
         return [Reply("Koi ginti baaki nahi.", "कोई गिनती बाकी नहीं।")]
     book.move(pc["item_id"], pc["diff"], "adjust", "count", None, phone)

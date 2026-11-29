@@ -349,9 +349,11 @@
     if (m.buttons && m.buttons.length) {
       var wrap = h("div", { class: "mbtns" + (liveButtons ? "" : " stale") });
       m.buttons.forEach(function (b) {
-        wrap.appendChild(h("button", { type: "button", onclick: function () {
+        var bb = h("button", { type: "button", onclick: function () {
           send(line, { kind: "button", button_id: b.id, text: b.label });
-        } }, b.label));
+        } }, b.label);
+        if (!liveButtons) bb.disabled = true;
+        wrap.appendChild(bb);
       });
       el.appendChild(wrap);
     }
@@ -376,8 +378,14 @@
 
   function setSpeed(ms) {
     S.lastTranscriptMs = ms;
+  }
+
+  // Seconds from a message arriving to the bot's reply being ready
+  // (speech to text, understanding, stock, bill, voice), from "timing" frames.
+  function onTiming(d) {
+    if (!d || d.seconds == null) return;
     var b = $("speed").querySelector("b");
-    b.textContent = (ms / 1000).toFixed(1) + "s";
+    b.textContent = Number(d.seconds).toFixed(1) + "s";
   }
 
   // ---------------------------------------------------------------- orders
@@ -498,7 +506,7 @@
   function upsertOrder(o) { S.orders.set(o.id, o); renderOrders(); }
 
   // ---------------------------------------------------------------- purchases
-  var PSTATE = { draft: ["Kaccha (draft)", "warn"], reviewing: ["Jaanch baaki", "warn"], confirmed: ["Pakka, stock badha", "ok"], posted: ["Pakka, Tally mein", "ok"] };
+  var PSTATE = { draft: ["Kaccha (draft)", "warn"], reviewing: ["Jaanch baaki", "warn"], confirmed: ["Pakka, stock badha", "ok"], posted: ["Pakka, Tally mein", "ok"], cancelled: ["Cancel hua", ""] };
 
   function renderPurchases() {
     var box = clear($("purchases"));
@@ -516,7 +524,7 @@
   }
 
   function purchaseCard(p) {
-    var open = p.state !== "confirmed" && p.state !== "posted";
+    var open = p.state === "reviewing" || p.state === "draft";
     var card = h("article", { class: "card" + (open ? "" : " done"), "data-id": p.id });
     var src = p.source === "photo" ? "Bill ki photo" : p.source === "voice" ? "Awaaz se" : (p.source || "");
     var ps = PSTATE[p.state] || [p.state || "-", ""];
@@ -590,7 +598,7 @@
   var MOVE = { opening: "Shuru ka stock", purchase: "Maal aaya", sale: "Bika", adjust: "Sudhaar" };
 
   function cases(row, base) {
-    if (!row.case_size || !row.case_unit || !base) return "";
+    if (!row.case_size || row.case_size <= 1 || !row.case_unit || !base) return "";
     var c = base / row.case_size;
     var r = Math.round(c * 10) / 10;
     return num(r) + " " + row.case_unit;
@@ -776,6 +784,8 @@
         break;
       }
       case "health": S.health = data || {}; renderHealth(); break;
+      case "timing": onTiming(data); break;
+      case "reset": location.reload(); break;
       default: break;
     }
   }

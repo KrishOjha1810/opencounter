@@ -11,3 +11,6 @@ rapidocr_onnxruntime==1.4.4
 pillow==11.1.0
 numpy<2.3
 requests==2.32.3
+huggingface_hub==2.5.0
+ctranslate2==4.9.1
+onnxruntime==1.32.0

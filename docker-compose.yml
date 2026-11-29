@@ -12,10 +12,16 @@ services:
       # Optional: cloud vision for bill photos
       # OC_VISION: gemini
       # GEMINI_API_KEY: ...
-    depends_on: [mocktally]
+    depends_on:
+      mocktally:
+        condition: service_started
     restart: unless-stopped
   mocktally:
+    build: .
     image: opencounter:local
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9000/health')"]
+      interval: 10s
     command: ["uvicorn", "mocktally.server:app", "--host", "0.0.0.0", "--port", "9000"]
     ports: ["9000:9000"]
     restart: unless-stopped

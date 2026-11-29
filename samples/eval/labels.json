@@ -1,0 +1,194 @@
+[
+ {
+  "clip": "e01.wav",
+  "text": "bhaiya parle g das wala do peti bhej do",
+  "speaker": "synthetic (Piper hi_IN priyamvada)",
+  "lines": [
+   {
+    "family": "parleg",
+    "qty": 2,
+    "unit": "peti",
+    "item": "parleg-10"
+   }
+  ]
+ },
+ {
+  "clip": "e02.wav",
+  "text": "maggi teen packet",
+  "speaker": "synthetic (Piper hi_IN priyamvada)",
+  "lines": [
+   {
+    "family": "maggi",
+    "qty": 3,
+    "unit": "packet",
+    "item": null
+   }
+  ]
+ },
+ {
+  "clip": "e03.wav",
+  "text": "surf excel ek kilo do peti aur tata namak ek bora",
+  "speaker": "synthetic (Piper hi_IN priyamvada)",
+  "lines": [
+   {
+    "family": "surf",
+    "qty": 2,
+    "unit": "peti",
+    "item": "surf-1kg"
+   },
+   {
+    "family": "tatasalt",
+    "qty": 1,
+    "unit": "bora",
+    "item": "tatasalt-1kg"
+   }
+  ]
+ },
+ {
+  "clip": "e04.wav",
+  "text": "dedh peti maggi baarah wala",
+  "speaker": "synthetic (Piper hi_IN priyamvada)",
+  "lines": [
+   {
+    "family": "maggi",
+    "qty": 1.5,
+    "unit": "peti",
+    "item": "maggi-12pk"
+   }
+  ]
+ },
+ {
+  "clip": "e05.wav",
+  "text": "clinic plus ek rupaye wala das ladi",
+  "speaker": "synthetic (Piper hi_IN priyamvada)",
+  "lines": [
+   {
+    "family": "clinicplus",
+    "qty": 10,
+    "unit": "ladi",
+    "item": "clinicplus-1"
+   }
+  ]
+ },
+ {
+  "clip": "e06.wav",
+  "text": "colgate bees wala do darjan, lux gulabi teen darjan",
+  "speaker": "synthetic (Piper hi_IN priyamvada)",
+  "lines": [
+   {
+    "family": "colgate",
+    "qty": 2,
+    "unit": "dozen",
+    "item": "colgate-20"
+   },
+   {
+    "family": "lux",
+    "qty": 3,
+    "unit": "dozen",
+    "item": "lux-pink"
+   }
+  ]
+ },
+ {
+  "clip": "e07.wav",
+  "text": "kurkure paanch wala do ladi, lays neela das wala ek ladi",
+  "speaker": "synthetic (Piper hi_IN priyamvada)",
+  "lines": [
+   {
+    "family": "kurkure",
+    "qty": 2,
+    "unit": "ladi",
+    "item": "kurkure-5"
+   },
+   {
+    "family": "lays",
+    "qty": 1,
+    "unit": "ladi",
+    "item": "lays-blue-10"
+   }
+  ]
+ },
+ {
+  "clip": "e08.wav",
+  "text": "thums up ek peti aur bisleri ek litre paanch peti",
+  "speaker": "synthetic (Piper hi_IN priyamvada)",
+  "lines": [
+   {
+    "family": "thumsup",
+    "qty": 1,
+    "unit": "peti",
+    "item": "thumsup-250"
+   },
+   {
+    "family": "bisleri",
+    "qty": 5,
+    "unit": "peti",
+    "item": "bisleri-1l"
+   }
+  ]
+ },
+ {
+  "clip": "e09.wav",
+  "text": "dhai peti parle g bees wala",
+  "speaker": "synthetic (Piper hi_IN priyamvada)",
+  "lines": [
+   {
+    "family": "parleg",
+    "qty": 2.5,
+    "unit": "peti",
+    "item": "parleg-20"
+   }
+  ]
+ },
+ {
+  "clip": "e10.wav",
+  "text": "vim bar das wala do box, rin sabun chaar darjan",
+  "speaker": "synthetic (Piper hi_IN priyamvada)",
+  "lines": [
+   {
+    "family": "vim",
+    "qty": 2,
+    "unit": "box",
+    "item": "vim-bar-10"
+   },
+   {
+    "family": "rin",
+    "qty": 4,
+    "unit": "dozen",
+    "item": "rin-bar"
+   }
+  ]
+ },
+ {
+  "clip": "e11.wav",
+  "text": "good day butter paanch wala ek peti",
+  "speaker": "synthetic (Piper hi_IN priyamvada)",
+  "lines": [
+   {
+    "family": "goodday",
+    "qty": 1,
+    "unit": "peti",
+    "item": "goodday-butter-5"
+   }
+  ]
+ },
+ {
+  "clip": "e12.wav",
+  "text": "cheeni do bora aur aashirvaad atta das kilo paanch katta",
+  "speaker": "synthetic (Piper hi_IN priyamvada)",
+  "lines": [
+   {
+    "family": "sugar",
+    "qty": 2,
+    "unit": "bora",
+    "item": "sugar-kg"
+   },
+   {
+    "family": "aashirvaad",
+    "qty": 5,
+    "unit": "katta",
+    "item": "aashirvaad-10"
+   }
+  ]
+ }
+]
