@@ -17,7 +17,7 @@ from . import catalog, config, db, samples
 from .channels import whatsapp
 from .ops import api as ops_api, dispatch as ops_dispatch, summary as ops_summary
 from .ops import tallyops as ops_tally
-from .orders import owner, service, vocab
+from .orders import owner, service, state, vocab
 from .orders.reply import Reply
 from .speech import stt, tts
 from .stock import book
@@ -544,6 +544,7 @@ async def demo_reset():
     db.init(reset=True)
     catalog.reset()
     owner.PENDING.clear()
+    state.ASKED.clear()          # an old "haan" must not answer a new id 1
     await client.reset()
     for f in config.AUDIO_DIR.glob("*"):
         f.unlink(missing_ok=True)

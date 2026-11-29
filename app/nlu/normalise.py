@@ -29,6 +29,23 @@ _DEV_WORDS = {
     "बिस्लेरी": "bisleri", "थम्स": "thums", "अप": "up", "कोक": "coke",
     "मत": "mat", "भेजो": "bhejo", "रहने": "rehne", "पुराना": "purana",
     "नया": "naya", "बड़ा": "bada", "छोटा": "chhota", "जीरो": "zero",
+    # money, returns, dispatch and owner words (spelled the way the rest of
+    # the app matches them, not letter by letter: "kaa" would match nothing)
+    "का": "ka", "की": "ki", "के": "ke", "को": "ko", "से": "se", "ने": "ne",
+    "कितना": "kitna", "कितने": "kitne", "कितनी": "kitni", "बाकी": "baaki",
+    "बाक़ी": "baaki", "मेरा": "mera", "मेरे": "mere", "हिसाब": "hisaab",
+    "उधार": "udhaar", "गया": "gaya", "गई": "gayi", "गए": "gaye", "दिया": "diya",
+    "दिए": "diye", "दिये": "diye", "दी": "di", "किया": "kiya", "किए": "kiye",
+    "भेजे": "bheje", "भेजा": "bheja", "वापस": "wapas", "वापिस": "wapis",
+    "माल": "maal", "कब": "kab", "आएगा": "aayega", "आयेगा": "aayega",
+    "आएगी": "aayegi", "निकल": "nikal", "निकला": "nikla", "पहुंच": "pahunch",
+    "पहुँच": "pahunch", "बना": "bana", "बनाओ": "banao", "ऑर्डर": "order",
+    "आर्डर": "order", "बिल": "bill", "यूपीआई": "upi", "कैश": "cash",
+    "नकद": "nakad", "लेना": "lena", "लेनी": "leni", "फटे": "phate",
+    "टूटे": "toote", "खराब": "kharab", "ख़राब": "kharab", "रेट": "rate",
+    "क्या": "kya", "गुप्ता": "gupta", "शर्मा": "sharma", "वर्मा": "verma",
+    "सौ": "sau", "हज़ार": "hazaar", "हजार": "hazaar", "बताओ": "batao",
+    "याद": "yaad", "दिला": "dila", "भूल": "bhool", "जाओ": "jao", "सब": "sab",
 }
 
 _DEV_VOWELS = {"अ": "a", "आ": "aa", "इ": "i", "ई": "i", "उ": "u", "ऊ": "u",

@@ -12,7 +12,7 @@ from ..stock import book
 from .reply import Reply
 
 MAX_ITEMS = 3
-NOT_ITEMS = {"bill", "order", "maal", "saman", "samaan", "delivery", "gaadi",
+NOT_ITEMS = {"bill", "order", "maal", "mal", "maa", "saman", "samaan", "delivery", "gaadi",
              "gadi", "payment", "paisa", "paise", "parchi", "mera", "hamara",
              "humara", "apna", "aapka", "kahaan", "kahan", "kaha", "kidhar",
              "kyun", "kab"}

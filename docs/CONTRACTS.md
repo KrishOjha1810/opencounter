@@ -208,3 +208,14 @@ scheme_hint, suggestion, party_word, word_seen.
   question. Just below a threshold (within one buy unit, or 25 percent for single-unit schemes) the read-back
   says it once per order ("1 peti aur lo to 1 peti free"); nothing is added for it. Tally gets a 0.00 amount
   inventory line, which mock Tally accepts.
+
+## Cross-feature rules (tests/test_edge_cross_*.py)
+- `service.on_message` first runs `udhaar.split_claim`: a clause that is a payment claim with an
+  amount, next to an order, a return, an enquiry or a yes, becomes its own claim; the rest goes on.
+- `state.notify(phone, kind, **kw)`: a proactive notice (payment claim, return request, held order)
+  over another open owner question clears it and needs its button; otherwise it becomes the last
+  question. A new request ("order bana do", dispatch, packing) is never a yes to a return, and words
+  about an order, bill, PO, goods or a return are never a yes to a payment read-back.
+- Returns are decided only by the owner (or the desk), like payments. Free scheme goods come back
+  at rate 0. A shop's return said on the Owner line is never a supplier stock-in.
+- "Gupta ka order bana do" bills only Gupta's held order.

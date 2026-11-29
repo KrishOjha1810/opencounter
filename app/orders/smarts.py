@@ -91,6 +91,9 @@ async def before(pid: str, text: str, button: str | None) -> tuple[list, str | N
         out, text = split
         if not text:
             return out + (_reminder(order) if order else []), None
+    from ..ops import words as ops_words
+    if ops_words.wants_return(text):
+        return out, text                  # a return, never an add or a correction
     for hook in (habits.on_text, vocab.on_text):
         r = hook(order, text)
         if r is not None:

@@ -465,8 +465,11 @@ async def on_message(pid: str, text: str, button: str | None = None,
     """Everything a retailer sends comes through here. Returns replies.
     Enquiries, habit suggestions and learned-word corrections are handled
     first (smarts.before); the rest goes to the order flow."""
-    from . import smarts
+    from . import smarts, udhaar
+    # "2 peti wapas, aur 500 bhej diye": the payment is its own claim
+    paid, text = udhaar.split_claim(pid, (text or "").strip(), button)
     pre, text = await smarts.before(pid, (text or "").strip(), button)
+    pre = paid + pre
     if text is None:
         return pre
     return pre + await _order_flow(pid, text, button, audio)
@@ -496,7 +499,7 @@ async def _order_flow(pid: str, text: str, button: str | None = None,
             return bill_copy(last["id"], again=True)
         return [Reply("Abhi aapka koi bill nahi bana. Order bol dijiye.",
                       "अभी आपका कोई बिल नहीं बना। ऑर्डर बोल दीजिए।", to=pid)]
-    parsed_text = parse.parse_order(text, catalog.items()) if text else []
+    parsed_text = declined(text, parse.parse_order(text, catalog.items())) if text else []
     items_named = [x for x in parsed_text if x.get("family")]
 
     # A button from an older message must not act on today's question.
@@ -633,6 +636,22 @@ async def _order_flow(pid: str, text: str, button: str | None = None,
                       "माफ़ कीजिए, यह चीज़ हमारे पास नहीं मिलती। कोई और चीज़ बोल दीजिए।",
                       order_id=order["id"], to=pid)]
     return next_step(order)
+
+
+def declined(text: str, parsed: list) -> list:
+    """'Surf nahi' (the habit reminder's own words, said once it is gone):
+    a no to that item, never an order for it. Such a line becomes a removal
+    (which removes nothing when the item is not on the order)."""
+    from ..nlu.normalise import norm
+    s = norm(text)
+    for x in parsed:
+        if not x.get("family") or x.get("remove") or x.get("qty") is not None:
+            continue
+        words = norm(x.get("phrase") or "").split()
+        if words and re.search(rf"\b{re.escape(words[-1])}\s+(nahi|nahin|nai)\b"
+                               r"(?!\s+(hai|he|h|tha|mila|aaya|\d))", s):
+            x["remove"] = True
+    return parsed
 
 
 def udhaar_hook(pid: str, text: str, button, audio, order):
@@ -864,15 +883,16 @@ async def confirm(order: dict) -> list:
     p = party(order["party_id"])
     o = refresh(order["id"])
     owner = db.one("SELECT phone FROM staff WHERE role = 'owner' LIMIT 1")
-    if owner:
-        state.ask(owner["phone"], "bill", order_id=order["id"])
+    # with another question of the owner open, buttons only (state.notify)
+    sole = state.notify(owner["phone"], "bill", order_id=order["id"]) if owner else True
     return [
         Reply("Order mil gaya. Malik dekh kar bill banayenge, thodi der mein "
               "batate hain.",
               "ऑर्डर मिल गया। मालिक देख कर बिल बनाएंगे, थोड़ी देर में बताते हैं।",
               order_id=order["id"], to=p["id"]),
         Reply(f"{p['display']} ka order ({o['ref'][-4:]}), Rs {say.rupees(o['total'])}: "
-              + "; ".join(why) + ". Bill banaun?",
+              + "; ".join(why) + ". Bill banaun?"
+              + ("" if sole else " (Pichhle sawaal ke liye uska button dabaiye.)"),
               f"{say.party_hi(p['id'], p['spoken'])} का ऑर्डर, कुल "
               f"{say.num_hi(o['total'])} रुपये, देखना है। बिल बनाऊं?",
               [{"id": f"bill:{order['id']}", "label": "Bill banao"},

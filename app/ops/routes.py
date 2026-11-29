@@ -48,8 +48,10 @@ async def owner(phone: str, text: str, button: str | None, image) -> list | None
                 r = po.edit(d, phone, text)
                 if r is not None:
                     return r
-    if k == "return":
+    if k == "return" and not _new_request(text):
         dec = returns.owner_reply(phone, asked, text)
+        if dec and not _money_ok(phone):
+            return _not_owner()
         if dec and dec[0] == "approve":
             return await returns.approve(asked["return_id"], dec[1], phone)
         if dec and dec[0] == "reject":
@@ -93,7 +95,36 @@ async def owner(phone: str, text: str, button: str | None, image) -> list | None
         return po.start(phone, text)
     if words.wants_returns_list(text):
         return returns.pending_reply(phone)
+    shops = dispatch.parties_named(text)
+    if shops and words.wants_return(text):
+        # "Sharma se 1 peti Surf return aaya": a shop's return, never a
+        # supplier stock-in (that would book a purchase and skip the credit)
+        from .. import db
+        p = db.one("SELECT display FROM party WHERE id = ?", shops[0])
+        return [Reply(f"{p['display']} ki wapsi: arzi dukaan ke number se aati hai (jaise "
+                      "'Surf ki ek peti wapas'), phir aapke haan par stock, khata aur credit "
+                      "note ek saath badalte hain. Isse maal aaya (purchase) nahi banaya.",
+                      "दुकान की वापसी उनके नंबर से आती है। इसे माल आया नहीं माना।")]
     return None
+
+
+def _money_ok(phone: str) -> bool:
+    """A return credits the shop's khata: like a payment, only the owner
+    (or the desk) decides it, not every staff phone."""
+    from ..orders import udhaar
+    return udhaar.is_owner(phone)
+
+
+def _not_owner() -> list:
+    return [Reply("Wapsi (paise ka faisla) sirf malik maan sakte hain.",
+                  "वापसी का फ़ैसला सिर्फ मालिक कर सकते हैं।")]
+
+
+def _new_request(text: str) -> bool:
+    """'order bana do', 'Gupta ka maal nikal gaya', 'aaj kya pack karna hai':
+    a new request, never a yes to the open question ("bana do" alone is)."""
+    return (words.wants_po(text) or words.wants_dispatch(text) or
+            words.wants_packing(text) or words.wants_delivered(text))
 
 
 async def _owner_button(phone: str, kind: str, rest: str) -> list:
@@ -111,6 +142,8 @@ async def _owner_button(phone: str, kind: str, rest: str) -> list:
                           "special hata do'.", "क्या बदलना है? बोल दीजिए।")]
         if kind in ("disp", "disp_all", "deliv", "deliv_all"):
             return await dispatch.button(phone, kind, rest)
+        if kind in ("rok", "rno") and not _money_ok(phone):
+            return _not_owner()
         if kind == "rok":
             rid, _, bucket = rest.partition(":")
             return await returns.approve(int(rid), bucket or "stock", phone)
