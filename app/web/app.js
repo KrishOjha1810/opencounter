@@ -461,10 +461,10 @@
             opts ? h("small", null, "Vikalp: " + opts) : null,
             l.note ? h("small", null, l.note) : null),
           h("td", { class: "num" }, (l.qty !== null && l.qty !== undefined ? num(l.qty) : "?") + " " + (l.unit || ""),
-            l.base_qty ? h("small", null, num(l.base_qty) + " pcs") : null),
+            l.base_qty && l.base_qty !== l.qty ? h("small", null, num(l.base_qty) + " pcs") : null),
           h("td", { class: "num hide-sm" }, rs(l.rate)),
           h("td", { class: "num" }, rs(l.amount)),
-          h("td", null, confTag(l.confidence), st ? h("div", null, h("span", { class: "tag " + st[1] }, st[0])) : null)));
+          h("td", null, (l.confidence === "sure" && /^poochh/.test(l.note || "")) ? h("span", { class: "tag ok" }, "Poochh ke pakka") : confTag(l.confidence), st ? h("div", null, h("span", { class: "tag " + st[1] }, st[0])) : null)));
       });
       card.appendChild(h("div", { class: "tablewrap" }, h("table", { class: "lines" },
         h("thead", null, h("tr", null, h("th", null, "Item"), h("th", { class: "num" }, "Maatra"), h("th", { class: "num hide-sm" }, "Rate"),
