@@ -157,12 +157,31 @@ PARTIES = [
 # "pichhli baar 12 wala liya tha" is built from (the seed writes past orders).
 HABITS = {
     "gupta": {"maggi": "maggi-12pk", "parleg": "parleg-10", "coke": "coke-250",
-              "surf": "surf-1kg", "colgate": "colgate-20"},
+              "colgate": "colgate-20"},     # Surf: see HABIT_CYCLES
     "sharma": {"maggi": "maggi-70", "parleg": "parleg-5-old", "coke": "coke-750",
                "surf": "surf-500"},
     "jaiambe": {"maggi": "maggi-4pk", "parleg": "parleg-5-new"},
     "verma": {"maggi": "maggi-70", "parleg": "parleg-20"},
 }
+
+# Regular buys for the habit reminder (app/orders/habits.py): party ->
+# [(item_id, every N days, how many past buys, last buy N days ago, qty, unit)].
+# Gupta takes 1 peti of Surf 1kg every week; the last one was 9 days ago, so
+# the read-back can say "har hafte lete ho, 9 din ho gaye".
+HABIT_CYCLES = {
+    "gupta": [("surf-1kg", 7, 4, 9, 1, "peti")],
+}
+
+# Demo trade schemes (SAMPLE DATA): (item_id, buy_qty, buy_unit, free_item_id,
+# free_qty, free_unit, label). Free goods go on the bill at rate 0.
+SCHEMES = [
+    ("parleg-10", 10, "peti", "parleg-10", 1, "peti",
+     "Parle-G 10 wala: 10 peti par 1 peti free"),
+    ("kurkure-5", 1, "peti", "kurkure-5", 1, "ladi",
+     "Kurkure 5 wala: 1 peti par 1 ladi free"),
+    ("coke-250", 2, "peti", "thumsup-250", 2, "botal",
+     "Coca-Cola 250 ml: 2 peti par 2 botal Thums Up free"),
+]
 
 SUPPLIERS = [
     # id, tally_name, display, gstin (obviously fake)

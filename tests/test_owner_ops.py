@@ -35,6 +35,16 @@ def say(pid, text=None, button=None):
     return asyncio.run(service.on_message(pid, text or "", button))
 
 
+
+def ret_req(pid, text):
+    """A return request; when the item is on several bills (Gupta buys Surf
+    every week in the seed) answer the "kis bill ka" question with the
+    newest bill, as a shop would."""
+    r = say(pid, text)
+    if r and "kis bill" in r[0].text and r[0].buttons:
+        r = say(pid, button=r[0].buttons[0]["id"])
+    return r
+
 def boss(text=None, button=None, image=None, phone=OWNER):
     return asyncio.run(owner.on_message(phone, text or "", button, image))
 
@@ -324,7 +334,7 @@ def test_dispatch_desk_api_and_order_json():
 def test_return_request_needs_owner_yes_then_credit_note():
     before_stock = book.on_hand("surf-1kg")
     before_out = db.one("SELECT outstanding FROM party WHERE id = 'gupta'")["outstanding"]
-    r = say("gupta", "Surf ki ek peti wapas leni hai")
+    r = ret_req("gupta", "Surf ki ek peti wapas leni hai")
     shop, boss_note = r[0], r[1]
     assert "Malik ko bata diya" in shop.text, texts(r)
     assert boss_note.line == "owner" and "Wapas lein?" in boss_note.text
@@ -351,7 +361,7 @@ def test_return_request_needs_owner_yes_then_credit_note():
 
 
 def test_return_more_than_billed_is_refused_and_asked_again():
-    r = say("gupta", "Surf ki do peti wapas leni hai")
+    r = ret_req("gupta", "Surf ki do peti wapas leni hai")
     assert "sirf 1 peti" in r[0].text and "zyada wapas nahi" in r[0].text, r[0].text
     assert db.one("SELECT state FROM return_req")["state"] == "asking"
     r = say("gupta", "ek peti")
@@ -359,7 +369,7 @@ def test_return_more_than_billed_is_refused_and_asked_again():
 
 
 def test_return_for_item_never_bought():
-    r = say("verma", "Surf ki ek peti wapas leni hai")
+    r = ret_req("verma", "Surf ki ek peti wapas leni hai")
     assert "kisi bill mein nahi liya" in r[0].text, r[0].text
     assert not db.q("SELECT * FROM return_req WHERE state = 'requested'")
 
@@ -389,7 +399,7 @@ def test_damage_with_no_item_named_asks_then_damaged_bucket():
 
 
 def test_owner_rejects_return():
-    r = say("gupta", "Surf ki ek peti wapas leni hai")
+    r = ret_req("gupta", "Surf ki ek peti wapas leni hai")
     rid = db.one("SELECT id FROM return_req")["id"]
     r = boss(button=f"rno:{rid}")
     assert any(x.to == "gupta" and "nahi maani" in x.text for x in r)
@@ -400,7 +410,7 @@ def test_owner_rejects_return():
 
 def test_credit_note_tally_down_then_retry():
     asyncio.run(client.set_mode("off"))
-    say("gupta", "Surf ki ek peti wapas leni hai")
+    ret_req("gupta", "Surf ki ek peti wapas leni hai")
     rid = db.one("SELECT id FROM return_req")["id"]
     r = boss(button=f"rok:{rid}:stock")
     assert "queue" in r[0].text
@@ -509,7 +519,7 @@ def test_summary_once_per_day_even_after_restart():
 
 def test_summary_counts_sales_returns_and_undelivered():
     o = billed_order()
-    say("gupta", "Surf ki ek peti wapas leni hai")
+    ret_req("gupta", "Surf ki ek peti wapas leni hai")
     r = summary.run(force=True)
     t = r[0].text
     assert "1 bill" in t and f"Rs {o['total']:.0f}"[:6] in t.replace(",", ""), t
@@ -557,7 +567,7 @@ def test_desk_api_po_returns_packing_expiry():
     r = _api("POST", f"/api/pos/{pid}/send")
     assert r.status_code == 200 and r.json()["state"] == "open" and r.json()["pdf_url"]
     assert _api("POST", f"/api/pos/{pid}/send").status_code == 409
-    say("gupta", "Surf ki ek peti wapas leni hai")
+    ret_req("gupta", "Surf ki ek peti wapas leni hai")
     rid = _api("GET", "/api/returns").json()[0]["id"]
     r = _api("POST", f"/api/returns/{rid}/approve", json={"bucket": "damaged"})
     assert r.json()["state"] == "approved" and r.json()["bucket"] == "damaged"

@@ -441,6 +441,11 @@ async def _handle(phone, text, button, image) -> list:
         p = from_photo(phone, name, path)
         return ops_routes.after_purchase_created(p, purchase_readback(p, phone), phone)
 
+    from . import vocab
+    words = vocab.owner_command(text)      # "Gupta ka bada wala bhool jao"
+    if words is not None:
+        return words
+
     asked = state.last(phone)
     p = open_purchase(phone)
     if asked.get("kind") == "purchase_q" and p and p.get("pending_line"):

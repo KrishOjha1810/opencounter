@@ -14,6 +14,7 @@
     purchases: new Map(),
     stock: new Map(),
     vouchers: new Map(),
+    words: null,
     health: {},
     tallyMode: "ok",
     openMoves: null,
@@ -824,6 +825,41 @@
     if (S.openMoves && changed.indexOf(S.openMoves.id) >= 0) { var id = S.openMoves.id; S.openMoves = null; toggleMoves(id); }
     changed.forEach(flashItem);
   }
+  // ---------------------------------------------------------------- learned words
+  function wordKey(w) { return w.party.id + "|" + w.phrase; }
+  function onWords(list) {
+    var before = S.words;
+    S.words = list || [];
+    if (before) {
+      var was = new Set(before.filter(function (w) { return w.state === "trusted"; }).map(wordKey));
+      S.words.forEach(function (w) {
+        if (w.state === "trusted" && !was.has(wordKey(w))) {
+          w._fresh = true;
+          toast("Seekh liya: " + w.party.display + " ka '" + w.phrase + "' = " + (w.spoken || w.item_name));
+        }
+      });
+    }
+    renderWords();
+  }
+  function renderWords() {
+    var box = clear($("words"));
+    var list = S.words || [];
+    if (!list.length) { box.appendChild(h("li", { class: "empty" }, S.words ? "Abhi koi shabd nahi seekha" : "Load ho raha hai")); return; }
+    list.forEach(function (w) {
+      var trusted = w.state === "trusted";
+      box.appendChild(h("li", { class: "word" + (trusted ? " trusted" : "") + (w._fresh ? " fresh" : "") },
+        h("span", { class: "wp" }, h("b", { lang: "hi-Latn" }, "“" + w.phrase + "”"), " = ", w.spoken || w.item_name),
+        h("span", { class: "wi" }, w.party.display),
+        h("span", { class: "ws" }, trusted ? "seekh liya" : "seekh rahe " + w.confirms + "/" + w.needed),
+        h("button", { class: "wx", type: "button", title: "Bhool jao", "aria-label": w.party.display + " ka '" + w.phrase + "' bhool jao",
+          onclick: function () {
+            api("/api/words/" + encodeURIComponent(w.party.id) + "/" + encodeURIComponent(w.phrase), { method: "DELETE" })
+              .then(function () { S.words = (S.words || []).filter(function (x) { return wordKey(x) !== wordKey(w); }); renderWords(); })
+              .catch(fail("Hata nahi paaye"));
+          } }, "×")));
+    });
+  }
+
   function flashItem(id) {
     var el = document.querySelector('.srow[data-item="' + cssEsc(id) + '"]');
     if (!el) return;
@@ -913,6 +949,7 @@
       case "order": upsertOrder(data); break;
       case "purchase": upsertPurchase(data); break;
       case "stock": onStock(data); break;
+      case "words": onWords(data); break;
       case "tally":
         if (data && data.mode) { S.tallyMode = data.mode; renderTallyMode(); }
         if (data && data.id) { S.vouchers.set(data.id, data); renderTally(); }
@@ -1162,7 +1199,8 @@
         S.vouchers.clear(); (list || []).forEach(function (v) { S.vouchers.set(v.id, v); }); renderTally();
       }).catch(fail("Vouchers load nahi hue")),
       loadUdhaar(),
-      opsLoad()
+      opsLoad(),
+      api("/api/words").then(function (list) { S.words = null; onWords(list); }).catch(function () { /* optional panel */ })
     ]);
   }
 
@@ -1569,6 +1607,7 @@
           else if (p === "/api/stock") res = stockList();
           else if (/^\/api\/stock\/[^/]+\/moves$/.test(p)) res = db.moves[decodeURIComponent(p.split("/")[3])] || [];
           else if (p === "/api/tally/vouchers") res = db.vouchers;
+          else if (p === "/api/words") res = [];
           else throw new Error("mock: no route " + p);
         } else if (method === "POST") {
           var mo;

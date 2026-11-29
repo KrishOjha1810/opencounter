@@ -135,7 +135,7 @@ def test_balance_lists_last_three_bills_and_payments():
 def test_order_containing_balance_words_is_an_order():
     r = say("gupta", "Parle-G bees wala ek peti, aur hisaab bhi bata dena")
     o = service.open_order("gupta")
-    assert o is not None and "Sahi hai" in r[-1].text
+    assert o is not None and "sahi hai" in r[-1].text.lower()
 
 
 def test_short_answer_with_baaki_is_not_a_balance_question():

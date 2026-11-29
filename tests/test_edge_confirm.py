@@ -66,7 +66,7 @@ def test_yes_with_a_change_is_a_correction_not_a_yes():
     o = current("gupta")
     assert o["state"] == "awaiting_confirm", texts(r)
     assert service.lines_of(o["id"])[0]["qty"] == 2
-    assert "Sahi hai" in r[0].text
+    assert "sahi hai" in r[0].text.lower()
 
 
 def test_haan_with_a_number_is_a_correction():

@@ -114,7 +114,7 @@ def resolve(order: dict, l: dict) -> dict:
                  if top["score"] - c["score"] <= 10] or [top["item_id"]]
         fam_items = [i["id"] for i in catalog.items() if i["family"] == family]
         pool = close if len(close) > 1 else fam_items
-        lp = last_pick(order["party_id"], family)
+        lp = l.get("_prefer") or last_pick(order["party_id"], family)
         instock = [i for i in pool if book.available(i, order["id"]) > 0]
         opts = list(dict.fromkeys(([lp] if lp in instock else []) + sorted(
             instock, key=lambda i: (-sold_rank(i), cat[i]["mrp"]))))
@@ -261,6 +261,8 @@ def apply_answer(order: dict, l: dict, choice) -> bool:
         _price(l, cat[l["item_id"]])
         stock_check(order, l)
         save_line(l)
+        from . import vocab
+        vocab.saw_answer(order, l)    # may teach a word once billed
         return True
     if choice == "available":
         it = cat[l["item_id"]]
@@ -313,7 +315,10 @@ def add_line(order: dict, pos: int, pl: dict) -> dict:
                  pl.get("phrase", ""), pl.get("family"),
                  json.dumps(pl.get("candidates", [])))
     l = dict(pl, id=lid, order_id=order["id"], pos=pos)
+    from . import vocab
+    vocab.prefer(order, l)            # the shop's own learned words
     resolve(order, l)
+    vocab.after_resolve(order, l)
     save_line(l)
     return l
 
@@ -348,6 +353,8 @@ def next_step(order: dict) -> list:
     pending = [l for l in ls if l["options"] and l["status"] not in
                ("removed", "unknown")]
     if pending:
+        from . import smarts
+        smarts.going_to_ask(order)        # free scheme lines wait for a read-back
         if order["clarify_turns"] >= config.MAX_CLARIFY_TURNS + len(ls):
             set_state(order["id"], "needs_attention",
                       attention=json.dumps(["sawaal ka jawab nahi mila"]))
@@ -371,8 +378,11 @@ def next_step(order: dict) -> list:
 
 
 def readback(order: dict, ls: list) -> Reply:
+    from . import smarts
     cat = catalog.by_id()
     p = party(order["party_id"])
+    ls, scheme_notes = smarts.readback_lines(order)
+    tags = {}
     ro, hi, notes_ro, notes_hi = [], [], [], []
     for l in ls:
         if l["status"] == "unknown":
@@ -387,8 +397,9 @@ def readback(order: dict, ls: list) -> Reply:
             notes_ro.append(f"{it['spoken']} baad mein")
             notes_hi.append(f"{say.item_hi(it['id'])} बाद में")
             continue
-        ro.append(f"{q_ro} {it['spoken']}")
-        hi.append(f"{q_hi} {say.item_hi(it['id'])}")
+        t_ro, t_hi = smarts.line_words(order["id"], l, tags)
+        ro.append(f"{q_ro} {it['spoken']}{t_ro}")
+        hi.append(f"{q_hi} {say.item_hi(it['id'])}{t_hi}")
         for doubt in (UNSURE_QTY, PART_PIECE):
             if doubt in (l["note"] or ""):
                 notes_ro.append(f"{it['spoken']}: {doubt}")
@@ -401,18 +412,22 @@ def readback(order: dict, ls: list) -> Reply:
     if notes_ro:
         text += " (" + "; ".join(notes_ro) + ")"
         speech += " " + "; ".join(notes_hi) + "।"
-    text += " Sahi hai?"
-    speech += " सही है?"
-    return Reply(text, speech, yes_no(order["id"], version(order["id"])),
-                 order_id=order["id"], to=p["id"])
+    x_ro, x_hi, btns, q_ro, q_hi = smarts.readback_extras(order, ls, scheme_notes)
+    if x_ro:
+        text += " " + x_ro
+        speech += " " + x_hi
+    text += " " + q_ro
+    speech += " " + q_hi
+    return Reply(text, speech, btns or yes_no(order["id"], version(order["id"])), order_id=order["id"],
+                 to=p["id"])
 
 
 def version(order_id: int) -> str:
-    """A short fingerprint of what a read-back said. A yes button carries
-    it, so a tap on an older read-back cannot confirm a changed order."""
-    key = "|".join(f"{l['item_id']}:{l['base_qty']}:{l['status']}"
-                   for l in lines_of(order_id) if l["status"] != "removed")
-    return hashlib.sha1(key.encode()).hexdigest()[:8]
+    """The read-back fingerprint a yes button carries, so a tap on an older
+    read-back cannot confirm a changed order. One definition for the whole
+    app: smarts.sig (items, quantities, rates)."""
+    from . import smarts
+    return smarts.sig(order_id)
 
 
 def new_order(pid: str, transcript: str, audio: str | None,
@@ -435,8 +450,10 @@ def repeat_last(pid: str) -> list:
     if not last:
         return []
     out = []
+    from .schemes import free_line_ids
+    free = free_line_ids(last["id"])
     for l in lines_of(last["id"]):
-        if l["item_id"]:
+        if l["item_id"] and l["id"] not in free:
             out.append({"phrase": l["phrase"], "qty": l["qty"],
                         "unit": l["unit"], "family": l["family"],
                         "candidates": [{"item_id": l["item_id"], "score": 100}]})
@@ -445,7 +462,19 @@ def repeat_last(pid: str) -> list:
 
 async def on_message(pid: str, text: str, button: str | None = None,
                      audio: str | None = None) -> list:
-    """Everything a retailer sends comes through here. Returns replies."""
+    """Everything a retailer sends comes through here. Returns replies.
+    Enquiries, habit suggestions and learned-word corrections are handled
+    first (smarts.before); the rest goes to the order flow."""
+    from . import smarts
+    pre, text = await smarts.before(pid, (text or "").strip(), button)
+    if text is None:
+        return pre
+    return pre + await _order_flow(pid, text, button, audio)
+
+
+async def _order_flow(pid: str, text: str, button: str | None = None,
+                      audio: str | None = None) -> list:
+    """The order conversation itself (question, read-back, confirm)."""
     p = party(pid)
     if not p:
         return [Reply("Aapka number hamare paas nahi hai. Malik ko bata diya.",
@@ -727,6 +756,9 @@ def correct(order: dict, parsed: list):
         # "Maggi single 5 peti" changes the single line, not the 12-pack one
         hit = next((l for l in live if top and l["item_id"] == top and
                     _specific(pl)), live[0] if live else None)
+        if hit:
+            from . import vocab
+            vocab.on_correct(order, hit, pl)
         if hit and pl.get("remove"):
             hit["status"] = "removed"
             save_line(hit)
@@ -797,6 +829,8 @@ def guards(order: dict) -> list:
                    f"limit {say.rupees(p['credit_limit'])})")
     if o["total"] > config.HIGH_VALUE_CAP:
         why.append(f"bada order (Rs {say.rupees(o['total'])})")
+    from . import smarts
+    why += smarts.guard(o["id"])       # scheme free goods short
     if not config.AUTO_BILL:
         why.append("auto-bill band hai")
     if not [l for l in ls if l["item_id"] and l["status"] == "ok"]:
@@ -876,6 +910,8 @@ async def bill(order_id: int, actor: str, auto: bool = False) -> list:
            o["total"], p["id"])
     set_state(order_id, "billed", billed_at=db.now(), bill_no=bill_no,
               tally_status="queued")
+    from . import smarts
+    smarts.after_bill(order_id)       # learn words, close suggestions
     tlines = [{"item_name": cat[l["item_id"]]["tally_name"],
                "unit_tally": cat[l["item_id"]]["base_unit"],
                "base_qty": l["base_qty"], "rate": l["rate"],

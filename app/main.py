@@ -17,7 +17,7 @@ from . import catalog, config, db, samples
 from .channels import whatsapp
 from .ops import api as ops_api, dispatch as ops_dispatch, summary as ops_summary
 from .ops import tallyops as ops_tally
-from .orders import owner, service
+from .orders import owner, service, vocab
 from .orders.reply import Reply
 from .speech import stt, tts
 from .stock import book
@@ -139,6 +139,7 @@ async def push_state(order_ids=(), purchase_ids=(), stock_all=True):
         await send("stock", book.rows())
     await send_udhaar()
     await send("ops", ops_api.ops_state())      # POs, returns, to pack
+    await send("words", vocab.listing())     # the shop's learned words
     for v in client.vouchers(5)[::-1]:
         await send("tally", voucher_json(v))
 
@@ -501,6 +502,26 @@ async def stock():
 @app.get("/api/stock/{item_id}/moves")
 async def stock_moves(item_id: str):
     return book.moves(item_id)
+
+
+@app.get("/api/words")
+async def words():
+    """Words each shop uses for a pack, learned from its answers."""
+    return vocab.listing()
+
+
+@app.delete("/api/words/{party_id}/{phrase}")
+async def forget_word(party_id: str, phrase: str):
+    if not vocab.forget(party_id, phrase):
+        raise HTTPException(404, "no such learned word")
+    await send("words", vocab.listing())
+    return {"ok": True}
+
+
+@app.get("/api/schemes")
+async def schemes_list():
+    from .orders import schemes
+    return schemes.active()
 
 
 @app.get("/api/tally/vouchers")
