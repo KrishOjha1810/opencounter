@@ -40,3 +40,14 @@ WA_GRAPH = os.environ.get("OC_WA_GRAPH", "https://graph.facebook.com/v21.0").rst
 
 VISION_PROVIDER =os.environ.get("OC_VISION", "local")  # local | gemini
 GEMINI_KEY = os.environ.get("GEMINI_API_KEY", "")
+
+# Udhaar (credit) and payments
+# UPI id printed on the bill as a QR; the default is an obviously fake demo id.
+UPI_VPA_DEFAULT = "demo-wholesale@upi"
+UPI_VPA = os.environ.get("OC_UPI_VPA", UPI_VPA_DEFAULT)
+UPI_NAME = os.environ.get("OC_UPI_NAME", "")          # "" = the company name
+# Tally ledgers a Receipt voucher debits (the party ledger is credited)
+TALLY_CASH_LEDGER = os.environ.get("OC_TALLY_CASH_LEDGER", "Cash")
+TALLY_BANK_LEDGER = os.environ.get("OC_TALLY_BANK_LEDGER", "Bank Account")
+# "sabko yaad dila do" reminds parties whose outstanding is above this
+REMIND_ABOVE = float(os.environ.get("OC_REMIND_ABOVE", "1000"))

@@ -142,3 +142,33 @@ def purchase(company: str, date: str, ref: str, remote_id: str,
     v += _inv_lines(lines, -1, LEDGERS["purchase"], "Yes")
     v += "</VOUCHER>"
     return envelope(company, v)
+
+
+def receipt(company: str, date: str, ref: str, remote_id: str, party: str,
+            amount: float, mode: str | None, narration: str,
+            cash_ledger: str = "Cash", bank_ledger: str = "Bank Account") -> str:
+    """Receipt voucher: money in from a party. The party ledger is credited
+    (positive amount, not deemed positive) and Cash, or the Bank ledger for
+    UPI, bank transfer and cheque, is debited. Booked On Account, because a
+    spoken payment does not say which bill it settles. date is YYYYMMDD.
+    Unverified against a real TallyPrime, like the Purchase voucher."""
+    if amount <= 0:
+        raise ValueError("receipt amount must be positive")
+    to = cash_ledger if (mode or "cash") == "cash" else bank_ledger
+    v = ('<VOUCHER VCHTYPE="Receipt" ACTION="Create" '
+         f'OBJVIEW="Accounting Voucher View" REMOTEID="{esc(remote_id)}">'
+         f"<DATE>{date}</DATE><EFFECTIVEDATE>{date}</EFFECTIVEDATE>"
+         "<VOUCHERTYPENAME>Receipt</VOUCHERTYPENAME>"
+         f"<REFERENCE>{esc(ref)}</REFERENCE>"
+         f"<PARTYLEDGERNAME>{esc(party)}</PARTYLEDGERNAME>"
+         "<PERSISTEDVIEW>Accounting Voucher View</PERSISTEDVIEW>"
+         f"<NARRATION>{esc(narration[:200])}</NARRATION>")
+    v += (f"<LEDGERENTRIES.LIST><LEDGERNAME>{esc(party)}</LEDGERNAME>"
+          "<ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE><ISPARTYLEDGER>Yes</ISPARTYLEDGER>"
+          f"<AMOUNT>{money(amount)}</AMOUNT>"
+          f"<BILLALLOCATIONS.LIST><NAME>{esc(ref)}</NAME><BILLTYPE>On Account"
+          f"</BILLTYPE><AMOUNT>{money(amount)}</AMOUNT></BILLALLOCATIONS.LIST>"
+          "</LEDGERENTRIES.LIST>")
+    v += _ledger(to, "Yes", -amount)
+    v += "</VOUCHER>"
+    return envelope(company, v)

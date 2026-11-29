@@ -425,3 +425,15 @@ svg { display: block; flex: none; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
+
+/* ---------- udhaar (credit) and payment claims: app.js mountUdhaar / renderUdhaar ---------- */
+.udhaar-sheet .entry.pay.att { box-shadow: inset 3px 0 0 var(--red); }
+.udhaar-sheet .entry.pay.done .amt { color: var(--acc); }
+.udhaar { padding: 4px 18px 16px; border-top: 1px solid var(--rule); }
+.udhaar .lines { margin-top: 6px; }
+.udhaar tr.near td:nth-child(2) { color: var(--amber); font-weight: 500; }
+.udhaar tr.adv td:nth-child(2) { color: var(--acc); }
+.udhaar small { color: var(--amber); }
+@media (max-width: 759px) {
+  .udhaar { padding: 4px 14px 14px; }
+}

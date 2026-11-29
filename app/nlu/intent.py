@@ -118,9 +118,10 @@ def classify(text: str, catalog=None) -> str:
         return "other"
     if REPEAT_RX.search(s):
         return "repeat"
-    if BALANCE_RX.search(s):
-        return "balance"
     lines = parse_lines(text, _cat(catalog))
+    # "Maggi do peti, aur hisaab bhi batana": naming an item makes it an order
+    if BALANCE_RX.search(s) and not any(l["family"] for l in lines):
+        return "balance"
     if any(l["family"] or l["qty"] is not None for l in lines):
         return "order"
     if GREET_RX.match(s):
