@@ -76,6 +76,33 @@ CREATE TABLE IF NOT EXISTS event(
 CREATE TABLE IF NOT EXISTS counter(name TEXT PRIMARY KEY, value INTEGER);
 """
 
+# Retailer smarts (app/orders/habits.py, vocab.py, schemes.py): their own
+# tables, so the core order tables stay as they were.
+SCHEMA_SMARTS = """
+CREATE TABLE IF NOT EXISTS scheme(
+  id INTEGER PRIMARY KEY, item_id TEXT, buy_qty REAL, buy_unit TEXT,
+  free_item_id TEXT, free_qty REAL, free_unit TEXT, label TEXT,
+  active INTEGER DEFAULT 1);
+CREATE TABLE IF NOT EXISTS scheme_line(
+  id INTEGER PRIMARY KEY, order_id INTEGER, scheme_id INTEGER,
+  line_id INTEGER, free_base REAL, short_base REAL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS scheme_hint(
+  order_id INTEGER, scheme_id INTEGER, PRIMARY KEY(order_id, scheme_id));
+CREATE TABLE IF NOT EXISTS suggestion(
+  id INTEGER PRIMARY KEY, order_id INTEGER, party_id TEXT, item_id TEXT,
+  qty REAL, unit TEXT, gap_days REAL, since_days INTEGER, state TEXT,
+  created_at TEXT, decided_at TEXT);
+CREATE TABLE IF NOT EXISTS party_word(
+  party_id TEXT, phrase TEXT, item_id TEXT, family TEXT, state TEXT,
+  confirms INTEGER DEFAULT 0, alone INTEGER DEFAULT 0, created_at TEXT,
+  updated_at TEXT, trusted_at TEXT, PRIMARY KEY(party_id, phrase));
+CREATE TABLE IF NOT EXISTS word_seen(
+  line_id INTEGER PRIMARY KEY, order_id INTEGER, party_id TEXT, phrase TEXT,
+  item_id TEXT, source TEXT, changed INTEGER DEFAULT 0);
+"""
+SMARTS_TABLES = ["scheme", "scheme_line", "scheme_hint", "suggestion",
+                 "party_word", "word_seen"]
+
 
 def now() -> str:
     return datetime.now().isoformat(timespec="seconds")
@@ -145,9 +172,14 @@ def init(reset: bool = False):
                   "stock_move", "reservation", "purchase", "purchase_line",
                   "alert", "tally_outbox", "event", "counter"]:
             c.execute(f"DROP TABLE IF EXISTS {t}")
+        for t in SMARTS_TABLES:
+            c.execute(f"DROP TABLE IF EXISTS {t}")
     c.executescript(SCHEMA)
+    c.executescript(SCHEMA_SMARTS)
     if not one("SELECT 1 AS x FROM item LIMIT 1"):
         seed()
+    if not one("SELECT 1 AS x FROM scheme LIMIT 1"):
+        seed_schemes()
     from .channels import phones      # real WhatsApp numbers from the env
     phones.apply(c)
 
@@ -214,3 +246,38 @@ def seed(days: int = 28, rng_seed: int = 7):
                       "confidence) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
                       (oid, 0, it[3], fam, iid, 1, unit, base, it[8],
                        round(it[8] * base, 2), it[7], "sure"))
+    seed_cycles(c)
+
+
+def seed_schemes():
+    """Demo trade schemes (SAMPLE DATA, obviously illustrative)."""
+    for row in data.SCHEMES:
+        run("INSERT INTO scheme(item_id, buy_qty, buy_unit, free_item_id, "
+            "free_qty, free_unit, label) VALUES(?,?,?,?,?,?,?)", *row)
+
+
+def seed_cycles(c):
+    """Regular buys (data.HABIT_CYCLES) as past billed orders, so the habit
+    reminder has a real cycle to find: every `gap` days, `times` times,
+    the last one `last_ago` days ago."""
+    by_id = {i[0]: i for i in data.ITEMS}
+    for pid, cycles in data.HABIT_CYCLES.items():
+        for iid, gap, times, last_ago, qty, unit in cycles:
+            it = by_id[iid]
+            base = it[10][unit] * qty
+            for k in range(times):
+                when = (datetime.now() - timedelta(
+                    days=last_ago + gap * (times - 1 - k), hours=2)).isoformat(
+                    timespec="seconds")
+                no = next_no("order")
+                oid = c.execute(
+                    "INSERT INTO orders(ref, party_id, state, total, created_at, "
+                    "confirmed_at, billed_at, bill_no, transcript, tally_status) "
+                    "VALUES(?,?,?,?,?,?,?,?,?,?)",
+                    (f"OC-SEED-{no:04d}", pid, "billed", 0, when, when, when,
+                     next_no("bill", 1000), "(past order)", "posted")).lastrowid
+                c.execute("INSERT INTO order_line(order_id, pos, phrase, family, "
+                          "item_id, qty, unit, base_qty, rate, amount, gst_rate, "
+                          "confidence) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+                          (oid, 0, it[3], it[2], iid, qty, unit, base, it[8],
+                           round(it[8] * base, 2), it[7], "sure"))

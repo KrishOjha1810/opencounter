@@ -24,14 +24,21 @@ Kirana owners restock by sending their wholesaler a WhatsApp voice note: "Bhaiya
 5. It reads the order back by voice with the total. He says "haan" or corrects one line aloud.
 6. **Only after that yes** the stock is reserved and the bill is made (a Tally Sales invoice), if every guard passes: all items clear, stock available, credit limit, and a high-value cap. Otherwise it goes to the owner with the reason.
 
+**Smarter, without guessing**
+- **Enquiries**: "Maggi ka rate kya hai", "Surf hai kya", "coke 2 litre kab aayega" get the MRP, rate and stock in cases. An enquiry never opens or changes an order; "Maggi ka rate kya hai, aur 2 peti Surf bhejo" answers the rate and takes the Surf line.
+- **Habit reminder**: if he buys something on a cycle and is late, the read-back offers it once: "Gupta ji, Surf Excel ek kilo har hafte lete ho, 9 din ho gaye." It is added only by its own button or by saying "Surf bhi bhejo"; a plain "haan" bills exactly what was read back. "Surf nahi" keeps it quiet for 7 days.
+- **The shop's own words**: when he answers "which pack?", the words he used are noted for his shop only. After the same answer in 3 billed orders the word is trusted ("seekh liya"): next time it is checked, not guessed, and the read-back names the pack ("Surf Excel ek kilo, jo aap 'surf bada' bolte ho"). One correction demotes it. The owner sees the list and can say "Gupta ka bada wala bhool jao".
+- **Schemes**: "10 peti par 1 peti free" goes on the bill as a free line at rate 0 (stock and Tally included), only after the yes on a read-back that showed it; "1 peti aur lo to 1 free" is said once and never added on its own.
+
 **Owner line (the wholesaler and staff)**
 - "Aaj Maggi 12 wala 5 peti aayi, 1300 rupaye peti": read back, "haan", stock goes up, a Purchase voucher goes to Tally.
+- "Gupta ke shabd kya seekhe", "Gupta ka bada wala bhool jao": the words each shop taught, and forgetting one.
 - **A photo of the supplier's bill**: read on this machine (RapidOCR), each row matched to his own item and converted from the supplier's case to his units, totals checked against the printed total, unsure rows asked by voice, then stock goes up. A fixed match is remembered for that supplier.
 - "Maggi kitni bachi hai?", "kya khatam ho raha hai?", "aaj ka hisaab", "Maggi 12 wala asal mein 4 peti hai" (a count correction), "haan bana do" (bill a held order).
 - **Low-stock voice alert** when a sale takes an item below its reorder point, with how many cases to order.
 
 ## Screens
-One page: two demo phones (Order line and Owner line), the order desk with each line's confidence, purchases from voice and photos, the live stock book (on hand, reserved, available, low-stock), and the Tally panel with every voucher's XML. Sample voice notes and sample supplier bills are on screen, so it works without a microphone.
+One page: two demo phones (Order line and Owner line), the order desk with each line's confidence, purchases from voice and photos, the live stock book (on hand, reserved, available, low-stock), the shop's learned words, and the Tally panel with every voucher's XML. Sample voice notes and sample supplier bills are on screen, so it works without a microphone.
 
 ## How it is built
 - Python, FastAPI, SQLite, vanilla JS. No PyTorch.

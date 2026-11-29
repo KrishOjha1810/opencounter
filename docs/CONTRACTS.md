@@ -57,9 +57,12 @@ PATCH /api/purchases/{id}/lines/{line_id}  {item_id?, qty?, unit?}   (learns sup
 GET  /api/stock                  [stockrow]
 GET  /api/stock/{item_id}/moves  [{qty_base, kind, ref_type, ref_id, actor, at}]
 GET  /api/tally/vouchers         [{id, kind, remote_id, status, voucher_no, xml, response, created_at}]
+GET  /api/words                  [word]  the shop's learned words (candidates and trusted)
+DELETE /api/words/{party_id}/{phrase}    forget one (404 if none)
+GET  /api/schemes                [{id, item_id, buy_qty, buy_unit, free_item_id, free_qty, free_unit, label, active}]
 POST /api/tally/mode             {mode: ok|off}
 POST /api/demo/reset
-WS   /ws  frames {type, data}: message | order | purchase | stock | tally | alert | health
+WS   /ws  frames {type, data}: message | order | purchase | stock | tally | alert | health | words
 ```
 message = {id, line, sender, direction: in|out, kind: audio|text|image|button, text, audio_url, image_url,
            buttons:[{id,label}], order_id, purchase_id, created_at, transcript_ms}
@@ -72,3 +75,45 @@ purchase = {id, ref, supplier:{id,display}|null, source: voice|photo, image_url,
             rate, amount, confidence, candidates:[{item_id,item_name,score}]}], tally_status}
 stockrow = {item_id, name, family, spoken, mrp, mrp_batch, base_unit, on_hand, reserved, available,
             case_unit, case_size, avg_daily, reorder_point, low: bool, suggest_cases}
+word = {party:{id,display}, phrase, item_id, item_name, spoken, state: candidate|trusted, confirms, needed,
+        trusted_at, updated_at}
+
+## Retailer smarts on the Order line (app/orders/smarts.py and friends)
+Wired into service.py by named hooks only: `on_message` runs `smarts.before()` first, then `_order_flow()`
+(the old body); `add_line` calls `vocab.prefer/after_resolve`; `apply_answer` calls `vocab.saw_answer`;
+`correct` calls `vocab.on_correct`; `next_step` calls `smarts.going_to_ask`; `readback` calls
+`smarts.readback_lines/line_words/readback_extras`; `guards` adds `smarts.guard`; `bill` calls
+`smarts.after_bill`; `repeat_last` skips free lines. Own tables (db.SCHEMA_SMARTS): scheme, scheme_line,
+scheme_hint, suggestion, party_word, word_seen.
+- Read-back yes button id is now `yes:{order_id}:{sig}`; sig fingerprints the lines read back. A yes from an
+  older read-back of the same order whose lines changed since gets "Order badal gaya hai, naya hisaab" and a
+  fresh read-back, never a bill. `yes:{order_id}` (no sig) still works.
+- Enquiry (`orders/enquiry.py`, parser `nlu/enquiry.py`): rate (rate, raet, ret, bhav, daam, kitne/kitna ka),
+  stock (hai kya, milega, available, kitni bachi), arrival (kab aayega, kab tak). Answered from catalogue and
+  stock (MRP, rate with GST per piece and per case, stock in cases); never opens, changes or answers an order.
+  Clauses split on commas and aur; order clauses go on to the order flow; a clause naming no item ("2 peti")
+  stays with the enquiry and is never a quantity. With a variant question open, "12 wala kitne ka hai" is
+  about that family. Arrival of an out-of-stock item also tells the owner. Balance and bill questions are
+  left to the order flow.
+- Habit reminder (`orders/habits.py`): at least 3 billed buys on different days, median gap >= 2 days,
+  days since last >= 1.2 x gap (and <= 4 x gap), usual quantity in stock, family not in the order; none when
+  the order had a question, a short/pending/check line, or a scheme shortfall. One per order. Read-back ends
+  with its own question ("Itna order sahi hai?"); buttons `yes:..` ("Haan, bill banao"), `sugg:{id}`
+  ("Surf bhi jodo"), `suggno:{id}` ("Surf nahi"), edit, cancel. Spoken: "Surf bhi bhejo" adds, "Surf nahi"
+  declines (quiet 7 days for that party and item; a plain haan that lets it pass is quiet for a day).
+  Adding re-reads the order back for a fresh yes; if the stock went in between, it is not added.
+- Party words (`orders/vocab.py`): key = the line's words minus numbers, units and generic words, must hold
+  a brand word and a non-brand word, and must not already name one item in the global catalogue. Noted on a
+  variant answer (word_seen), counted only when that order bills with the line unchanged: first billed answer
+  makes a candidate (offered first when asked), 2 more billed confirmations make it trusted. Trusted: resolves
+  the line, "check" on its first solo use, read-back adds "jo aap '<key>' bolte ho". A correction that changes
+  the item, a "nahi, chhota wala" after the read-back, or a billed answer naming another item demotes it to a
+  candidate with 0 confirmations. Owner line: "Gupta ka bada wala bhool jao" forgets, "Gupta ke shabd kya
+  seekhe" lists.
+- Schemes (`orders/schemes.py`, seed `data.SCHEMES`): on each read-back free lines are recomputed as their own
+  order_line rows (rate 0, amount 0, family NULL, note "scheme ka free maal (...)", listed in scheme_line),
+  capped at stock left after the paid goods; a shortfall is said and adds the guard reason "scheme ka free
+  maal poora stock mein nahi" (owner decides). Free lines are cleared whenever the order goes back to a
+  question. Just below a threshold (within one buy unit, or 25 percent for single-unit schemes) the read-back
+  says it once per order ("1 peti aur lo to 1 peti free"); nothing is added for it. Tally gets a 0.00 amount
+  inventory line, which mock Tally accepts.
