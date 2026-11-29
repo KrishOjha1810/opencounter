@@ -52,9 +52,15 @@ Tests: `.venv/bin/python -m pytest -q`
 | `OC_TALLY_URL` | mock | a real TallyPrime, for example `http://192.168.1.20:9000` |
 | `OC_TALLY_VOUCHER` | `sales_invoice` | `sales_order` for wholesalers who bill by hand |
 | `OC_VISION` | `local` | `gemini` with `GEMINI_API_KEY` to read bill photos in the cloud |
+| `OC_WA_TOKEN`, `OC_WA_PHONE_ID` | unset | real WhatsApp over the Meta Cloud API; off unless both are set |
+| `OC_WA_VERIFY_TOKEN`, `OC_WA_APP_SECRET` | unset | webhook handshake string and signature check |
+| `OC_WA_PARTY_PHONES`, `OC_WA_OWNER_PHONES` | unset | map real phones to parties and to the owner line |
+
+## Real WhatsApp
+Both lines also run over the official WhatsApp Cloud API: one number, the sender's phone picks the line, and every WhatsApp message and reply also shows live on the dashboard. Step by step setup on Meta's free test number: [docs/WHATSAPP.md](docs/WHATSAPP.md).
 
 ## Honest limits
-- The demo runs in a web simulator. Real WhatsApp (Cloud API, one number with roles by sender, or two numbers) is designed but not connected in this build.
+- The demo runs in a web simulator by default. Real WhatsApp works on Meta's test number (up to 5 recipient phones); proactive alerts outside the 24 hour window need an approved template, which this build does not have yet.
 - The Tally panel is a mock; the Purchase voucher shape is unverified against a real TallyPrime.
 - Sample data: prices, case counts and tax rates are illustrative, not real.
 - The Hindi voice is for non-commercial use only (see THIRD_PARTY.md).

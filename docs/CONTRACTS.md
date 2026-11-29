@@ -38,7 +38,10 @@ index.html, app.js, style.css. Vanilla JS, no framework, no CDN needed (works of
 
 ## HTTP API (implemented by the lead in app/main.py)
 ```
-GET  /api/health                 {stt: ready|loading|off, tts: ready|off, voice: kokoro|piper, ocr: ready|off, tally: up|down}
+GET  /api/health                 {stt: ready|loading|off, tts: ready|off, voice: kokoro|piper, ocr: ready|off,
+                                  tally: up|down, whatsapp: on|off}
+GET  /webhook/whatsapp           Meta webhook verification (hub.challenge as text, else 403)
+POST /webhook/whatsapp           Meta webhook, X-Hub-Signature-256 checked; see docs/WHATSAPP.md
 GET  /api/bootstrap              {name, company, parties:[{id,display,spoken,phone,credit_limit,outstanding}],
                                   staff:[{phone,name,role}], samples:{notes:[{id,label,line,sender,text,audio_url}],
                                   bills:[{id,label,image_url}]}, settings:{auto_bill, high_value_cap}}

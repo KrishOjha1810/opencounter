@@ -12,6 +12,15 @@ services:
       # Optional: cloud vision for bill photos
       # OC_VISION: gemini
       # GEMINI_API_KEY: ...
+      # Optional: real WhatsApp (Meta Cloud API), see docs/WHATSAPP.md.
+      # Values come from a .env file next to this one; empty means off.
+      OC_WA_TOKEN: ${OC_WA_TOKEN:-}
+      OC_WA_PHONE_ID: ${OC_WA_PHONE_ID:-}
+      OC_WA_VERIFY_TOKEN: ${OC_WA_VERIFY_TOKEN:-}
+      OC_WA_APP_SECRET: ${OC_WA_APP_SECRET:-}
+      OC_WA_GRAPH: ${OC_WA_GRAPH:-https://graph.facebook.com/v21.0}
+      OC_WA_PARTY_PHONES: ${OC_WA_PARTY_PHONES:-}
+      OC_WA_OWNER_PHONES: ${OC_WA_OWNER_PHONES:-}
     depends_on:
       mocktally:
         condition: service_started
