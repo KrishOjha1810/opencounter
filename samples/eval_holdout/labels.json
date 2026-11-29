@@ -1,0 +1,182 @@
+[
+ {
+  "clip": "h01.wav",
+  "text": "bhai sahab, monaco das wala teen peti bhijwa do",
+  "speaker": "synthetic (Piper hi_IN priyamvada)",
+  "lines": [
+   {
+    "family": "monaco",
+    "qty": 3,
+    "unit": "peti",
+    "item": "monaco-10"
+   }
+  ]
+ },
+ {
+  "clip": "h02.wav",
+  "text": "dettol sabun do darjan aur lifebuoy chhota chaar darjan",
+  "speaker": "synthetic (Piper hi_IN priyamvada)",
+  "lines": [
+   {
+    "family": "dettol",
+    "qty": 2,
+    "unit": "dozen",
+    "item": "dettol-75"
+   },
+   {
+    "family": "lifebuoy",
+    "qty": 4,
+    "unit": "dozen",
+    "item": "lifebuoy-small"
+   }
+  ]
+ },
+ {
+  "clip": "h03.wav",
+  "text": "tata tea gold ek darjan",
+  "speaker": "synthetic (Piper hi_IN priyamvada)",
+  "lines": [
+   {
+    "family": "tatatea",
+    "qty": 1,
+    "unit": "dozen",
+    "item": "tatatea-250"
+   }
+  ]
+ },
+ {
+  "clip": "h04.wav",
+  "text": "fortune soya ek litre pouch saadhe teen peti",
+  "speaker": "synthetic (Piper hi_IN priyamvada)",
+  "lines": [
+   {
+    "family": "fortune",
+    "qty": 3.5,
+    "unit": "peti",
+    "item": "fortune-soya-1l"
+   }
+  ]
+ },
+ {
+  "clip": "h05.wav",
+  "text": "eclairs do jar, pulse ek jar",
+  "speaker": "synthetic (Piper hi_IN priyamvada)",
+  "lines": [
+   {
+    "family": "eclairs",
+    "qty": 2,
+    "unit": "jar",
+    "item": "eclairs-jar"
+   },
+   {
+    "family": "pulse",
+    "qty": 1,
+    "unit": "jar",
+    "item": "pulse-jar"
+   }
+  ]
+ },
+ {
+  "clip": "h06.wav",
+  "text": "wheel ek kilo ek bora aur ghadi paanch kilo das piece",
+  "speaker": "synthetic (Piper hi_IN priyamvada)",
+  "lines": [
+   {
+    "family": "wheel",
+    "qty": 1,
+    "unit": "bora",
+    "item": "wheel-1kg"
+   },
+   {
+    "family": "ghadi",
+    "qty": 10,
+    "unit": "piece",
+    "item": "ghadi-5kg"
+   }
+  ]
+ },
+ {
+  "clip": "h07.wav",
+  "text": "haldiram bhujia chhah packet",
+  "speaker": "synthetic (Piper hi_IN priyamvada)",
+  "lines": [
+   {
+    "family": "haldiram",
+    "qty": 6,
+    "unit": "packet",
+    "item": "bhujia-200"
+   }
+  ]
+ },
+ {
+  "clip": "h08.wav",
+  "text": "colgate saath wala ek darjan",
+  "speaker": "synthetic (Piper hi_IN priyamvada)",
+  "lines": [
+   {
+    "family": "colgate",
+    "qty": 1,
+    "unit": "dozen",
+    "item": "colgate-60"
+   }
+  ]
+ },
+ {
+  "clip": "h09.wav",
+  "text": "paune do peti thums up",
+  "speaker": "synthetic (Piper hi_IN priyamvada)",
+  "lines": [
+   {
+    "family": "thumsup",
+    "qty": 1.75,
+    "unit": "peti",
+    "item": null
+   }
+  ]
+ },
+ {
+  "clip": "h10.wav",
+  "text": "surf excel aadha kilo chaar peti, tata namak lite ek bora",
+  "speaker": "synthetic (Piper hi_IN priyamvada)",
+  "lines": [
+   {
+    "family": "surf",
+    "qty": 4,
+    "unit": "peti",
+    "item": "surf-500"
+   },
+   {
+    "family": "tatasalt",
+    "qty": 1,
+    "unit": "bora",
+    "item": "tatasalt-lite"
+   }
+  ]
+ },
+ {
+  "clip": "h11.wav",
+  "text": "good day kaju das wala do peti bhej dijiye",
+  "speaker": "synthetic (Piper hi_IN priyamvada)",
+  "lines": [
+   {
+    "family": "goodday",
+    "qty": 2,
+    "unit": "peti",
+    "item": "goodday-kaju-10"
+   }
+  ]
+ },
+ {
+  "clip": "h12.wav",
+  "text": "coca cola saadhe saat sau ml teen peti",
+  "speaker": "synthetic (Piper hi_IN priyamvada)",
+  "lines": [
+   {
+    "family": "coke",
+    "qty": 3,
+    "unit": "peti",
+    "item": "coke-750"
+   }
+  ]
+ }
+]

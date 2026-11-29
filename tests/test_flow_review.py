@@ -197,3 +197,12 @@ def test_owner_spoken_thousands_rate():
     r = boss("Aaj Maggi baarah wala paanch peti aayi, ek hazaar teen sau rupaye peti")
     p = db.one("SELECT * FROM purchase ORDER BY id DESC LIMIT 1")
     assert p["total"] > 6000, r[0].text
+
+
+def test_implausible_quantity_never_bills_itself():
+    say("verma", "Parle-G bees wala do peti")
+    say("verma", "haan")                          # history: 2 peti
+    book.move("parleg-20", 5000, "purchase", "purchase", None, "t")
+    say("verma", "Parle-G bees wala pachaas peti")
+    say("verma", "haan")
+    assert current("verma")["state"] == "needs_attention"

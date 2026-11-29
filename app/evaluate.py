@@ -2,6 +2,7 @@
 
   python -m app.evaluate            speech + parser on samples/eval/*.wav
   python -m app.evaluate --text     parser only, on the reference text
+  python -m app.evaluate --set eval_holdout   a set the parser was never tuned on
 
 Each clip has the lines a person meant. A line is CORRECT when the family,
 quantity and unit match; FLAGGED when the system asked or held it instead
@@ -27,6 +28,9 @@ def main():
     from app.speech import stt
     db.init()
     text_only = "--text" in sys.argv
+    global EVAL
+    if "--set" in sys.argv:
+        EVAL = ROOT / "samples" / sys.argv[sys.argv.index("--set") + 1]
     labels = json.loads((EVAL / "labels.json").read_text())
     tot = {"lines": 0, "correct": 0, "flagged": 0, "missed": 0, "wrong": 0, "ms": []}
     rows = []
@@ -65,14 +69,14 @@ def main():
            "missed_pct": round(100 * tot["missed"] / n, 1),
            "wrong_pct": round(100 * tot["wrong"] / n, 1),
            "avg_stt_ms": int(sum(tot["ms"]) / len(tot["ms"])) if tot["ms"] else None,
-           "mode": "text" if text_only else "speech",
+           "mode": "text" if text_only else "speech", "set": EVAL.name,
            "note": "synthetic voice clips; not real shop recordings"}
     print(json.dumps(out, indent=1))
     for r in rows:
         if r[2] != "correct":
             print(" ", r[2].upper(), r[0], r[1], "|", r[3])
     (ROOT / "var").mkdir(exist_ok=True)
-    (ROOT / "var" / f"eval_{out['mode']}.json").write_text(json.dumps(out))
+    (ROOT / "var" / f"eval_{EVAL.name}_{out['mode']}.json").write_text(json.dumps(out))
     return out
 
 

@@ -132,7 +132,25 @@ def resolve(order: dict, l: dict) -> dict:
     if _price(l, it) and l["confidence"] == SURE:
         l["confidence"] = CHECK
         l["note"] = (l["note"] + f" unit nahi bola, {l['unit']} maana").strip()
+    if implausible(order["party_id"], it, l["base_qty"]):
+        l["confidence"] = CHECK
+        l["note"] = (l["note"] + " " + BIG).strip()
     return stock_check(order, l)
+
+
+BIG = "maatra bahut badi lagti hai"
+
+
+def implausible(pid: str, it: dict, base_qty: float) -> bool:
+    """More than 5 times this shop's biggest past quantity of the item, or
+    with no history more than 20 cases: speech may have misheard a number."""
+    r = db.one("SELECT MAX(l.base_qty) AS m FROM order_line l JOIN orders o ON "
+               "o.id = l.order_id WHERE o.party_id = ? AND l.item_id = ? AND "
+               "o.state = 'billed'", pid, it["id"])
+    past = (r or {}).get("m")
+    _, case = book.case_of(it)
+    limit = 5 * past if past else 20 * case
+    return base_qty > max(limit, case)
 
 
 def stock_check(order: dict, l: dict) -> dict:
@@ -614,6 +632,8 @@ def guards(order: dict) -> list:
         if l["item_id"] and l["status"] == "ok" and \
                 l["base_qty"] > book.available(l["item_id"], o["id"]) + 1e-9:
             why.append(f"{catalog.by_id()[l['item_id']]['spoken']} stock kam")
+    if any(BIG in (l["note"] or "") for l in ls if l["status"] == "ok"):
+        why.append("maatra bahut badi, sun kar pakka karein")
     if p["outstanding"] + o["total"] > p["credit_limit"]:
         why.append(f"credit limit paar (baaki {say.rupees(p['outstanding'])}, "
                    f"limit {say.rupees(p['credit_limit'])})")
