@@ -9,6 +9,7 @@ COPY scripts/fetch_models.py scripts/fetch_models.py
 RUN python scripts/fetch_models.py
 COPY app app
 COPY mocktally mocktally
+COPY mockwa mockwa
 COPY samples samples
 COPY scripts scripts
 ENV HF_HUB_OFFLINE=1 OC_DATA=/srv/var

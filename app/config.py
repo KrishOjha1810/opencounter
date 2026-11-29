@@ -26,5 +26,12 @@ STT_MODEL = os.environ.get("OC_STT_MODEL", "")       # path or HF id; "" = auto
 TTS_VOICE = os.environ.get("OC_TTS_VOICE", "")       # path to piper .onnx; "" = auto
 MODELS = Path(os.environ.get("OC_MODELS", ROOT / "models"))
 
-VISION_PROVIDER = os.environ.get("OC_VISION", "local")  # local | gemini
+# WhatsApp Cloud API (Meta). The channel is off unless token and phone id are set.
+WA_TOKEN = os.environ.get("OC_WA_TOKEN", "")
+WA_PHONE_ID = os.environ.get("OC_WA_PHONE_ID", "")
+WA_VERIFY_TOKEN = os.environ.get("OC_WA_VERIFY_TOKEN", "")
+WA_APP_SECRET = os.environ.get("OC_WA_APP_SECRET", "")
+WA_GRAPH = os.environ.get("OC_WA_GRAPH", "https://graph.facebook.com/v21.0").rstrip("/")
+
+VISION_PROVIDER =os.environ.get("OC_VISION", "local")  # local | gemini
 GEMINI_KEY = os.environ.get("GEMINI_API_KEY", "")

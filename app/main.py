@@ -14,6 +14,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.websockets import WebSocketDisconnect
 
 from . import catalog, config, db, samples
+from .channels import whatsapp
 from .orders import owner, service
 from .orders.reply import Reply
 from .speech import stt, tts
@@ -145,6 +146,7 @@ async def deliver(replies: list, default_line: str, default_to: str, t0: float):
         m = store(line, to, "out", "audio" if audio else "text", r.text, audio,
                   buttons=r.buttons, order_id=r.order_id, purchase_id=r.purchase_id)
         await send("message", msg_json(m))
+        await whatsapp.relay(line, to, r, audio)    # WhatsApp copy; no-op when off
         if r.alert:
             await send("alert", {"text": r.text, "line": line, "to": to})
         oids.append(r.order_id)
@@ -252,7 +254,8 @@ app = FastAPI(title=config.NAME, lifespan=lifespan)
 
 def health() -> dict:
     return {"stt": stt.STATUS["stt"], "tts": tts.STATUS["tts"],
-            "ocr": HEALTH["ocr"], "tally": HEALTH["tally"]}
+            "ocr": HEALTH["ocr"], "tally": HEALTH["tally"],
+            "whatsapp": whatsapp.status()}
 
 
 @app.get("/api/health")
@@ -488,6 +491,9 @@ async def ws(socket: WebSocket):
     except WebSocketDisconnect:
         CLIENTS.discard(socket)
 
+
+# WhatsApp Cloud API webhook (app/channels/whatsapp.py); before the "/" mount.
+app.include_router(whatsapp.router)
 
 app.mount("/media/audio", StaticFiles(directory=config.AUDIO_DIR), name="audio")
 app.mount("/media/uploads", StaticFiles(directory=config.UPLOAD_DIR), name="uploads")

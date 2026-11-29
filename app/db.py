@@ -148,6 +148,8 @@ def init(reset: bool = False):
     c.executescript(SCHEMA)
     if not one("SELECT 1 AS x FROM item LIMIT 1"):
         seed()
+    from .channels import phones      # real WhatsApp numbers from the env
+    phones.apply(c)
 
 
 def seed(days: int = 28, rng_seed: int = 7):
