@@ -450,9 +450,9 @@
     } else if (m.kind === "audio") {
       el.appendChild(h("div", { class: "vn" }, h("span", { class: "pp idle", html: ICON.wave }), h("span", { class: "body" }, waveBars(String(m.id), 30), h("span", { class: "dur" }, "Awaaz"))));
       if (m.text) el.appendChild(h("div", { class: "heard" }, m.text));
-    } else if (mine && m.kind === "button" && !m.text) {
+    } else if (mine && m.kind === "button") {
       el.classList.add("tapped");
-      el.appendChild(h("div", { class: "txt" }, taps.get(tapKey(line, m.id)) || "Button se jawab diya"));
+      el.appendChild(h("div", { class: "txt" }, m.text || taps.get(tapKey(line, m.id)) || "Button se jawab diya"));
     } else {
       el.appendChild(h("div", { class: "txt" }, m.text || ""));
     }
