@@ -10,9 +10,29 @@ _model = None
 _lock = threading.Lock()
 STATUS = {"stt": "loading"}
 
-# Words that bias the decoder toward trade vocabulary.
-PROMPT = ("Bhaiya, Maggi, Parle-G, peti, ladi, dozen, bora, dedh, dhai, "
-          "das wala, paanch wala, Surf Excel, Tata namak, Colgate.")
+UNIT_WORDS = "peti, ladi, darjan, bora, katta, dedh, dhai, das wala, bees wala."
+_prompt = {"text": None}
+
+
+def prompt() -> str:
+    """Bias the decoder toward this wholesaler's own brand names, built from
+    the catalogue (best sellers first) so a real catalogue works the same."""
+    if _prompt["text"] is None:
+        try:
+            from .. import catalog
+            seen, words = set(), []
+            for it in catalog.items():
+                name = " ".join(it["spoken"].split()[:2]) if it["family"] in (
+                    "surf", "tatasalt", "goodday", "clinicplus", "thumsup",
+                    "aashirvaad") else it["spoken"].split()[0]
+                name = name.rstrip(",")
+                if it["family"] not in seen:
+                    seen.add(it["family"])
+                    words.append(name)
+            _prompt["text"] = ", ".join(words[:40]) + ", " + UNIT_WORDS
+        except Exception:
+            _prompt["text"] = "Maggi, Parle-G, Surf Excel, " + UNIT_WORDS
+    return _prompt["text"]
 
 
 def model_path() -> str:
@@ -42,7 +62,7 @@ def transcribe(path: str | Path) -> tuple[str, int]:
         return "", 0
     t0 = time.time()
     segs, _ = m.transcribe(str(path), language="en", beam_size=5,
-                           initial_prompt=PROMPT, vad_filter=False,
+                           initial_prompt=prompt(), vad_filter=False,
                            condition_on_previous_text=False)
     text = " ".join(s.text.strip() for s in segs).strip()
     return text, int((time.time() - t0) * 1000)

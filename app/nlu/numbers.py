@@ -81,7 +81,8 @@ PAUNE = {"paune", "pone", "paunay", "paone", "pauney"}
 SAADHE = {"saadhe", "sadhe", "saade", "sade", "saare", "sarhe", "saadhey", "sadhey"}
 MODIFIERS = SAWA | PAUNE | SAADHE
 MULTIPLIERS = {"sau": 100, "hundred": 100, "hazaar": 1000, "hazar": 1000,
-               "hajar": 1000, "thousand": 1000}
+               "hajar": 1000, "hajaar": 1000, "thousand": 1000, "lakh": 100000,
+               "lac": 100000, "laakh": 100000, "lakhs": 100000}
 
 # verbs that make a following "do" mean "give"
 GIVE_VERBS = {"bhej", "kar", "de", "le", "likh", "bana", "rakh", "bhijwa",
@@ -92,6 +93,10 @@ GIVE_VERBS = {"bhej", "kar", "de", "le", "likh", "bana", "rakh", "bhijwa",
 _AFTER_GIVE = {"na", "please", "plz", "pls", "bhaiya", "bhai", "jaldi", "yaar",
                "ji", "abhi", "aaj", "kal", "sir", "dada", "zara", "jara", "|"}
 PAINTIS = {"paintis", "paintees", "pentis", "paintiss", "paintish"}
+# misheard unit words, trusted only right after a number
+AFTER_NUM_UNITS = {"karta": "katta", "kata": "katta", "katha": "katta",
+                   "kartha": "katta", "woks": "box", "boks": "box", "baks": "box",
+                   "vox": "box", "wox": "box", "darjun": "dozen", "petty": "peti"}
 
 
 @dataclass
@@ -119,6 +124,11 @@ def _is_unitish(t):
 
 def tag(tokens: list[str]) -> list[Tok]:
     """Turn a token list into Tok objects, merging number phrases."""
+    # "tin" is teen (3) inside a spoken number: "ek hazaar tin sau".
+    tokens = ["teen" if t == "tin" and (
+        (k + 1 < len(tokens) and tokens[k + 1] in ("sau", "hazaar", "hazar", "lakh"))
+        or (k > 0 and tokens[k - 1] in ("hazaar", "hazar", "lakh")))
+        else t for k, t in enumerate(tokens)]
     out: list[Tok] = []
     i, n = 0, len(tokens)
     while i < n:
@@ -142,7 +152,7 @@ def tag(tokens: list[str]) -> list[Tok]:
                 out.append(Tok("1.25", 1.25, raw=[t]))
                 i += 1
                 continue
-            out.append(Tok(t))
+            out.append(Tok(t, raw=[t]))
             i += 1
             continue
         if t in FRACTION_ALONE:
@@ -154,7 +164,7 @@ def tag(tokens: list[str]) -> list[Tok]:
             if nxt and nxt in COUNT_UNITS:
                 out.append(Tok("60", 60.0, raw=[t]))
             else:
-                out.append(Tok(t))
+                out.append(Tok(t, raw=[t]))
             i += 1
             continue
         if t == "tin":
@@ -162,44 +172,63 @@ def tag(tokens: list[str]) -> list[Tok]:
             if not prev_is_num and nxt and (_is_unitish(nxt) or nxt in ("wala", "wali", "wale")):
                 out.append(Tok("3", 3.0, raw=[t]))
             else:
-                out.append(Tok("tin"))
+                out.append(Tok("tin", raw=[t]))
             i += 1
             continue
         if t == "bara":
             if nxt and _is_unitish(nxt):
                 out.append(Tok("12", 12.0, raw=[t]))
             else:
-                out.append(Tok("bada"))
+                out.append(Tok("bada", raw=[t]))
             i += 1
             continue
         if t in PAINTIS:
             if out and out[-1].is_num:
-                out.append(Tok("peti"))
+                out.append(Tok("peti", raw=[t]))
             else:
                 out.append(Tok("35", 35.0, raw=[t]))
+            i += 1
+            continue
+        if t in AFTER_NUM_UNITS and out and out[-1].is_num:
+            out.append(Tok(AFTER_NUM_UNITS[t], raw=[t]))
             i += 1
             continue
         if t == "do":
             give = (nxt is None or nxt in _AFTER_GIVE or (prev in GIVE_VERBS))
             if give:
-                out.append(Tok("do"))
+                out.append(Tok("do", raw=[t]))
                 i += 1
                 continue
         v = _plain_value(t)
         if v is not None:
             raw = [t]
             j = i + 1
-            # compounds: do sau, teen sau assi, ek hazaar
-            if j < n and tokens[j] in MULTIPLIERS and v < 100:
-                v = v * MULTIPLIERS[tokens[j]]
-                raw.append(tokens[j])
-                j += 1
-                if j < n and tokens[j] != "do":
-                    v3 = _plain_value(tokens[j])
-                    if v3 is not None and v3 < 100:
-                        v += v3
-                        raw.append(tokens[j])
+            # compounds: do sau, teen sau assi, ek hazaar teen sau, 1 hazaar 300
+            if j < n and tokens[j] in MULTIPLIERS:
+                total, cur, last_mult = 0.0, float(v), None
+                while j < n:
+                    w = tokens[j]
+                    if w in MULTIPLIERS:
+                        m = MULTIPLIERS[w]
+                        if m == 100:
+                            cur = (cur or 1) * 100
+                        else:
+                            total += (cur or 1) * m
+                            cur = 0.0
+                        last_mult = m
+                        raw.append(w)
                         j += 1
+                        continue
+                    v3 = _plain_value(w)
+                    if (last_mult is not None and v3 is not None and v3 < last_mult
+                            and (cur == 0 or v3 < 100) and w != "do"):
+                        cur += v3
+                        raw.append(w)
+                        j += 1
+                        last_mult = None
+                        continue
+                    break
+                v = total + cur
             # vague range "ek do peti", "do teen peti"
             if j < n and j == i + 1:
                 v2 = _plain_value(tokens[j])
@@ -213,7 +242,7 @@ def tag(tokens: list[str]) -> list[Tok]:
             out.append(Tok(f"{v:g}", float(v), raw=raw))
             i = j
             continue
-        out.append(Tok(t))
+        out.append(Tok(t, raw=[t]))
         i += 1
     return out
 

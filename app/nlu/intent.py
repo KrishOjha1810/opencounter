@@ -18,7 +18,7 @@ from .seedcat import seed_catalog
 YES_CORE = {"haan", "ha", "ji", "jee", "theek", "sahi", "ok", "okay", "yes",
             "yup", "yeah", "bilkul", "done", "confirm", "confirmed", "chalega",
             "accha", "acha", "achha", "thikhai", "hanji", "correct", "perfect",
-            "hmm", "haanji"}
+            "haanji"}
 YES_VERB_PAIRS = {("kar", "do"), ("bhej", "do"), ("kar", "dijiye"),
                   ("bhej", "dijiye"), ("bana", "do"), ("de", "do")}
 YES_FILL = {"hai", "bhaiya", "bhai", "sir", "dada", "please", "plz", "kar",

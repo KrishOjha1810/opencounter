@@ -153,22 +153,35 @@ async def deliver(replies: list, default_line: str, default_to: str, t0: float):
     return round(time.time() - t0, 2)
 
 
-async def process(line: str, sender: str, kind: str, text: str = "",
+LOCKS: dict = {}
+
+
+async def process(m: dict, kind: str, text: str = "",
                   button: str | None = None, audio_path: Path | None = None,
                   image: tuple | None = None):
+    """One inbound message, start to finish. Messages from one sender are
+    handled one at a time, in order."""
+    line, sender = m["line"], m["sender"]
+    lock = LOCKS.setdefault((line, sender), asyncio.Lock())
+    async with lock:
+        await _process(m, line, sender, kind, text, button, audio_path, image)
+
+
+async def _process(m, line, sender, kind, text, button, audio_path, image):
     t0 = time.time()
     audio_name = audio_path.name if audio_path else None
-    m = store(line, sender, "in", kind, text if kind != "audio" else "",
-              audio=audio_name, image=image[0] if image else None)
     await send("message", msg_json(m))
     stt_ms = None
-    if kind == "audio" and audio_path:
-        text, stt_ms = await asyncio.to_thread(stt.transcribe, audio_path)
-        db.run("UPDATE message SET text = ?, stt_ms = ? WHERE id = ?", text,
-               stt_ms, m["id"])
-        m = db.one("SELECT * FROM message WHERE id = ?", m["id"])
-        await send("message", msg_json(m))
     try:
+        if kind == "audio" and audio_path:
+            try:
+                text, stt_ms = await asyncio.to_thread(stt.transcribe, audio_path)
+            except Exception:
+                text, stt_ms = "", None     # unreadable audio: ask again below
+            db.run("UPDATE message SET text = ?, stt_ms = ? WHERE id = ?", text,
+                   stt_ms, m["id"])
+            m = db.one("SELECT * FROM message WHERE id = ?", m["id"])
+            await send("message", msg_json(m))
         if line == "order":
             replies = await service.on_message(sender, text, button,
                                                audio=audio_name)
@@ -277,6 +290,8 @@ async def post_message(line: str = Form(...), sender: str = Form(...),
         raise HTTPException(400, "line must be order or owner")
     audio_path, image = None, None
     if sample_id:
+        if not sample_id.replace("_", "").replace("-", "").isalnum():
+            raise HTTPException(400, "bad sample id")
         note = next((n for n in samples.NOTES if n[0] == sample_id), None)
         bill = config.SAMPLES / "bills" / f"{sample_id}.png"
         if note:
@@ -302,6 +317,12 @@ async def post_message(line: str = Form(...), sender: str = Form(...),
                "audio/wav": ".wav", "audio/x-wav": ".wav", "image/png": ".png",
                "image/jpeg": ".jpg", "image/webp": ".webp"}.get(
             (file.content_type or "").split(";")[0], "")
+        ctype = (file.content_type or "").split(";")[0]
+        if kind == "image" and not ctype.startswith("image/"):
+            raise HTTPException(415, "bill photo must be an image")
+        if kind != "image" and not (ctype.startswith("audio/") or ctype == "video/webm"
+                                    or ctype == "application/octet-stream"):
+            raise HTTPException(415, "voice note must be audio")
         if kind == "image":
             name = f"img-{uuid.uuid4().hex[:10]}{ext or '.jpg'}"
             (config.UPLOAD_DIR / name).write_bytes(data)
@@ -312,9 +333,11 @@ async def post_message(line: str = Form(...), sender: str = Form(...),
             audio_path.write_bytes(data)
     elif kind == "button":
         text = ""
-    asyncio.create_task(process(line, sender, kind, text, button_id, audio_path,
-                                image))
-    return {"ok": True}
+    m = store(line, sender, "in", kind, text if kind != "audio" else "",
+              audio=audio_path.name if audio_path else None,
+              image=image[0] if image else None)
+    asyncio.create_task(process(m, kind, text, button_id, audio_path, image))
+    return {"ok": True, "message_id": m["id"]}
 
 
 @app.get("/api/messages")
@@ -344,6 +367,8 @@ async def bill_order(oid: int):
     if not o or o["state"] != "needs_attention":
         raise HTTPException(409, "only a needs-attention order can be billed here")
     replies = await service.bill(oid, "desk")
+    if db.one("SELECT state FROM orders WHERE id = ?", oid)["state"] != "billed":
+        raise HTTPException(409, replies[0].text if replies else "not billed")
     await deliver(replies, "order", o["party_id"], time.time())
     return order_json(oid)
 

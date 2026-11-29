@@ -36,7 +36,9 @@ def after_sale(item_ids: list) -> list:
             ro = f"Dhyan dein: {it['spoken']} kam hai, sirf {left_ro} bacha."
             hi = f"ध्यान दें: {say.item_hi(iid)} कम है।"
         if r["avg_daily"] > 0:
-            ro += f" Roz lagbhag {r['avg_daily']:g} bikte hain."
+            per_day = book.in_cases(it, round(r["avg_daily"])) if r["avg_daily"] >= 1 \
+                else "thoda"
+            ro += f" Roz lagbhag {per_day} bikta hai."
         ro += f" {r['suggest_cases']} {r['case_unit']} mangwa lijiye."
         hi += f" {say.num_hi(r['suggest_cases'])} {say.unit_hi(r['case_unit'])} मंगवा लीजिए।"
         out.append(Reply(ro, hi, line="owner", to=owner_phone(), alert=True))
