@@ -295,8 +295,12 @@ def notify_owner(pay_id: int) -> Reply:
             hi += " ध्यान दें, रकम जांच लीजिए।"
         ro += " Mil gaya?"
         hi += " मिल गया?"
-    return Reply(ro, hi, owner_buttons(pay), line="owner", to=owner_phone(),
-                 alert=True)
+    own = owner_phone()
+    if state.last(own).get("kind") in ("pay", "pay_amount"):
+        # a bare "haan" now could mean either payment: buttons only from here
+        state.done(own)
+        ro += " (Pichhle payment ke liye uska button dabaiye.)"
+    return Reply(ro, hi, owner_buttons(pay), line="owner", to=own, alert=True)
 
 
 def _open_claim(p: dict, pay_id: int, extra_flags: list | None = None) -> list:
@@ -386,11 +390,13 @@ def retailer(pid: str, text: str, button: str | None = None,
         wait = _waiting(pid, "need_amount")
         if wait:
             amount = money.parse_amount(text)
+            if open_order and not money.MONEY_RX.search(norm(text)):
+                amount = None          # "5" may answer the order's question
             if amount:
                 return _with_amount(p, amount, money.parse_mode(text) or wait["mode"],
                                     (wait["text"] or "") + " / " + text, wait["audio"],
                                     pay_id=wait["id"])
-            if not open_order and not money.is_balance_q(text):
+            elif not open_order and not money.is_balance_q(text):
                 # asked once already: pass it to the owner without an amount
                 _set(wait["id"], state="pending",
                      flags=flags_for(p, None), text=(wait["text"] or "") + " / " + text)
@@ -399,7 +405,7 @@ def retailer(pid: str, text: str, button: str | None = None,
         return None
     if money.is_claim(text):
         return claim(p, text, audio)
-    if money.is_balance_q(text):
+    if money.is_balance_q(text) and (not open_order or money.clear_balance_q(text)):
         return [balance_reply(p)]
     return None
 
@@ -459,6 +465,7 @@ async def confirm(pay_id: int, actor: str, amount_paise: int | None = None) -> l
              if res["status"] == "queued" else
              f"Tally ne receipt nahi li: {res.get('error', '')}")
     _done_if(actor, pay_id)
+    _done_if(owner_phone(), pay_id)
     return [
         Reply(f"Jama kiya: {p['display']} se {rs(pay['amount'])}. Ab {o_ro}. {tally}",
               f"जमा किया, {say.num_hi(round(pay['amount']))} रुपये। अब {o_hi}।",
@@ -478,6 +485,7 @@ def reject(pay_id: int, actor: str) -> list:
                       "इस पर पहले ही फ़ैसला हो चुका है।", line="owner")]
     _set(pay_id, state="rejected", decided_by=actor, decided_at=db.now())
     _done_if(actor, pay_id)
+    _done_if(owner_phone(), pay_id)
     p = party(pay["party_id"])
     out = [Reply(f"Theek hai, {p['display']} ka baaki nahi badla.",
                  "ठीक है, बाकी नहीं बदला।", line="owner")]
@@ -732,6 +740,10 @@ async def owner(phone: str, text: str = "", button: str | None = None) -> list |
         return None
     asked = state.last(phone)
     k = asked.get("kind")
+    if k in ("pay", "pay_amount") and (get(asked["payment_id"]) or {}).get("state") \
+            != "pending":
+        state.done(phone)              # decided elsewhere (desk, a button)
+        asked, k = {}, None
     if k == "pay_amount":
         amount = money.parse_amount(text)
         pay = get(asked["payment_id"])

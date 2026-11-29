@@ -49,9 +49,15 @@ FUTURE_RX = re.compile(r"\b(kar raha|kar rahi|kar rahe|karunga|karungi|karenge|"
 BAL_WORDS = r"(hisaab|hisab|hisaab kitab|udhaar|udhar|udhari|outstanding|balance|" \
             r"khata|khaata|bakaya|ledger|statement)"
 BAL_RX = re.compile(rf"\b{BAL_WORDS}\b")
-BAAKI_Q_RX = re.compile(r"\b(baaki|baki|dena|dene)\b.*\b(kitna|kitne|kya|batao|bata do|"
-                        r"bataiye|hai|he)\b|\b(kitna|kitne)\b.*\b(baaki|baki|dena|dene)\b")
-NOT_BAL_RX = re.compile(r"\b(baad|bhej do|bhejo|jab|aayega|aaye|rehne)\b")
+BAAKI_Q_RX = re.compile(r"\b(baaki|baki|dena|dene)\b.*\b(kitna|kitne|batao|bata do|"
+                        r"bataiye)\b|\b(kitna|kitne)\b.*\b(baaki|baki|dena|dene)\b")
+NOT_BAL_RX = re.compile(r"\b(baad|bhej do|bhejo|jab|aayega|aaye|rehne|cancel|hata|"
+                        r"maal|order)\b")
+# not a payment that happened: a denial, or talk about goods, orders or bills
+NOT_CLAIM_RX = re.compile(r"\b(nahi|nahin|nhi|nai|mat|maal|order|samaan|saman|"
+                          r"return|wapas|bhej do|de do|bhejo|bhejna|chahiye|phir se|"
+                          r"dobara|bana do|banao)\b")
+MONEY_RX = re.compile(rf"\b{MONEY_WORDS}\b")
 
 OWNER_LIST_RX = re.compile(
     r"\b(kisse|kis se|kisase|kisko|kis ko|kiska|kis ka|kiske|kinse|kinka|sabka|"
@@ -81,6 +87,7 @@ def amounts(text: str) -> list:
     """Every amount spoken in the text, in order."""
     toks = _toks(text)
     out, i = [], 0
+    last_end, last_thousands = -1, False
     while i < len(toks):
         t = toks[i]
         if t.num is None:
@@ -97,7 +104,15 @@ def amounts(text: str) -> list:
                 toks[j].num < MULTIPLIERS[toks[j - 1].text]:
             v += toks[j].num
             j += 1
-        out.append(round(v, 2))
+        thousands = any(w in MULTIPLIERS and MULTIPLIERS[w] >= 1000
+                        for w in t.raw + [x.text for x in toks[i + 1:j]])
+        if out and last_end == i and last_thousands and v < 1000:
+            out[-1] = round(out[-1] + v, 2)      # "teen hazaar" + "do sau"
+            last_thousands = False
+        else:
+            out.append(round(v, 2))
+            last_thousands = thousands
+        last_end = j
         i = j
     return out
 
@@ -112,10 +127,9 @@ def parse_amount(text: str) -> float | None:
     if len(set(found)) == 1:
         return found[0]
     s = norm(text)
-    m = re.search(r"\brs\s+(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s+(?:rupaye|rupay|rupees|rs)\b", s)
-    if m:
-        return float(m.group(1) or m.group(2))
-    return None
+    marked = {float(a or b) for a, b in re.findall(
+        r"\brs\s+(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s+(?:rupaye|rupay|rupees|rs)\b", s)}
+    return marked.pop() if len(marked) == 1 else None
 
 
 def parse_mode(text: str) -> str | None:
@@ -128,7 +142,9 @@ def parse_mode(text: str) -> str | None:
 
 def is_claim(text: str) -> bool:
     s = norm(text)
-    if not s or FUTURE_RX.search(s) and not re.search(r"\b(diye|diya|kar diya|bhej diye|"
+    if not s or NOT_CLAIM_RX.search(s):
+        return False
+    if FUTURE_RX.search(s) and not re.search(r"\b(diye|diya|kar diya|bhej diye|"
                                                        r"bhej diya|de diye)\b", s):
         return False
     if CLAIM_RX.search(s):
@@ -136,6 +152,7 @@ def is_claim(text: str) -> bool:
     # "paanch sau bhej diye": an amount and a sending verb, no unit word
     words = set(s.split())
     return (bool(re.search(rf"\b{PAST}\b", s)) and not words & (COUNT_UNITS | SIZE_UNITS)
+            and "bill" not in words
             and any(a >= 50 for a in amounts(text)))
 
 
@@ -146,6 +163,16 @@ def is_balance_q(text: str) -> bool:
     if BAL_RX.search(s):
         return True
     return bool(BAAKI_Q_RX.search(s)) and not NOT_BAL_RX.search(s)
+
+
+def clear_balance_q(text: str) -> bool:
+    """Unmistakable even mid-order: a balance word, or "mera kitna baaki"
+    (not "baaki ka kya hua", which may be about the order)."""
+    s = norm(text)
+    return bool(BAL_RX.search(s)) or bool(
+        re.search(r"\b(mera|mere|apna|hamara|humara)\b", s)
+        and re.search(r"\b(kitna|kitne)\b", s)
+        and re.search(r"\b(baaki|baki|dena|dene)\b", s))
 
 
 def owner_query(text: str) -> str | None:
@@ -164,7 +191,12 @@ def owner_query(text: str) -> str | None:
 
 def owner_got(text: str) -> bool:
     s = norm(text)
-    return bool(s) and bool(OWNER_GOT_RX.search(s)) and not FUTURE_RX.search(s)
+    if not s or not OWNER_GOT_RX.search(s) or FUTURE_RX.search(s):
+        return False
+    if re.search(r"\b(maal|order|bill|samaan|saman|return|wapas|bana do|banao|nahi|"
+                 r"nahin)\b", s) or set(s.split()) & (COUNT_UNITS | SIZE_UNITS):
+        return False
+    return any(a >= 10 for a in amounts(text)) or bool(MONEY_RX.search(s))
 
 
 def is_remind(text: str) -> bool:

@@ -584,3 +584,75 @@ def test_a_fresh_claim_replaces_an_unanswered_duplicate_question():
     r = say("gupta", "800 cash diya")
     assert udhaar.get(asked)["state"] == "dropped"
     assert last_pay()["amount"] == 800 and to_owner(r)
+
+
+# ---------- regressions from the critic pass ----------
+
+@pytest.mark.parametrize("text", ["abhi 500 nahi diye, kal denge", "500 nahi bheje abhi",
+                                  "jo 500 ka maal diya tha wahi phir bhej do",
+                                  "kal 500 ka order diya tha abhi tak nahi aaya",
+                                  "1500 ka bill ho gaya"])
+def test_denials_goods_and_bills_are_not_claims(text):
+    say("gupta", text)
+    assert db.one("SELECT COUNT(*) n FROM payment")["n"] == 0
+
+
+@pytest.mark.parametrize("text", ["haan dena hai", "jo baaki hai wo cancel kar do",
+                                  "baaki ka kya hua"])
+def test_open_order_reply_is_not_taken_as_a_balance_question(text):
+    say("gupta", "Parle-G bees wala ek peti")
+    r = say("gupta", text)
+    assert not any("12,000" in x.text for x in r), r[0].text
+
+
+def test_open_order_with_a_clear_balance_word_still_answers():
+    say("gupta", "Parle-G bees wala ek peti")
+    r = say("gupta", "mera hisaab batao")
+    assert "12,000" in r[0].text
+    assert service.open_order("gupta")["state"] == "awaiting_confirm"
+
+
+def test_number_answering_an_order_question_is_not_the_asked_amount():
+    say("gupta", "paise bhej diye")
+    r = say("gupta", "Maggi teen packet")
+    assert "kaunsa" in r[0].text.lower()
+    say("gupta", "1")
+    assert last_pay()["amount"] is None and last_pay()["state"] == "need_amount"
+
+
+def test_two_marked_amounts_are_unclear():
+    assert money.parse_amount("300 rs cash aur 200 rs upi diye") is None
+
+
+@pytest.mark.parametrize("text,amount", [("teen hazaar do sau", 3200),
+                                         ("ek hazaar do sau UPI kiya", 1200)])
+def test_thousands_then_hundreds(text, amount):
+    assert money.parse_amount(text) == amount
+
+
+def test_new_claim_makes_old_read_back_need_its_button():
+    boss("Gupta ne 500 diye")
+    r = say("sharma", "2000 cash diye")
+    assert "button dabaiye" in to_owner(r)[0].text
+    boss("haan")
+    assert outstanding("gupta") == 12000 and outstanding("sharma") == 27500
+
+
+@pytest.mark.parametrize("text", ["Sharma se 2 peti return aaya",
+                                  "Gupta ne order diya tha, bill bana do"])
+def test_owner_goods_and_bill_talk_is_not_a_payment(text):
+    boss(text)
+    assert db.one("SELECT COUNT(*) n FROM payment")["n"] == 0
+    assert state.last(OWNER).get("kind") not in ("pay", "pay_amount")
+
+
+def test_desk_decision_closes_the_owner_question():
+    from fastapi.testclient import TestClient
+    from app import main
+    r = say("gupta", "500 UPI kar diya")
+    boss(button=btn(to_owner(r)[0], "pay_alt"))
+    pid = last_pay()["id"]
+    with TestClient(main.app) as c:
+        assert c.post(f"/api/payments/{pid}/reject").status_code == 200
+    out = boss("aaj ka hisaab")
+    assert out[0].text.startswith("Aaj")
