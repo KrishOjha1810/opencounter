@@ -326,7 +326,7 @@
       return;
     }
     var lastBtnIdx = -1;
-    list.forEach(function (m, i) { if (m.direction === "out" && m.buttons && m.buttons.length) lastBtnIdx = i; });
+    list.forEach(function (m, i) { if (m.direction === "out") lastBtnIdx = (m.buttons && m.buttons.length) ? i : -1; });
     list.forEach(function (m, i) { chat.appendChild(bubble(line, m, i === lastBtnIdx)); });
     chat.scrollTop = chat.scrollHeight;
   }
