@@ -442,8 +442,9 @@
     var el = h("div", { class: "msg " + (mine ? "me" : "bot") + (o.first ? " first" : "") + (m.alert ? " alert" : ""), "data-id": m.id });
     if (m.alert) el.appendChild(h("span", { class: "kicker" }, "Stock ki chetavni"));
     if (m.kind === "image" && m.image_url) {
-      el.appendChild(h("img", { src: m.image_url, alt: "Supplier bill ki photo", loading: "lazy", onclick: function () { lightbox(m.image_url); } }));
+      el.appendChild(h("img", { src: m.image_url, alt: mine ? "Supplier bill ki photo" : "Aapke bill ki copy", loading: "lazy", onclick: function () { lightbox(m.image_url); } }));
       if (m.text) el.appendChild(h("div", { class: "txt" }, m.text));
+      if (m.document_url) el.appendChild(h("a", { class: "doc", href: m.document_url, target: "_blank", rel: "noopener" }, "PDF kholiye"));
     } else if (m.audio_url) {
       el.appendChild(voiceNote("msg:" + m.id, m.audio_url, mine ? "Bheji hui awaaz" : "Dukaan ki awaaz"));
       if (m.text) el.appendChild(h("div", { class: mine ? "heard" : "txt" }, m.text));

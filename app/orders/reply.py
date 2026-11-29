@@ -12,3 +12,5 @@ class Reply:
     line: str = "order"            # which chat it goes to
     to: str | None = None          # sender id on that line (party or phone)
     alert: bool = False
+    image: str | None = None       # file in uploads shown in the chat (bill copy)
+    document: str | None = None    # file in uploads sent as a document (bill PDF)
