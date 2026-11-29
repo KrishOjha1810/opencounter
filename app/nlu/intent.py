@@ -17,14 +17,15 @@ from .seedcat import seed_catalog
 
 YES_CORE = {"haan", "ha", "ji", "jee", "theek", "sahi", "ok", "okay", "yes",
             "yup", "yeah", "bilkul", "done", "confirm", "confirmed", "chalega",
-            "accha", "acha", "achha", "thikhai", "hanji", "correct", "perfect",
-            "haanji"}
+            "thikhai", "hanji", "correct", "perfect", "haanji"}
+# "achha" alone is "I see", not "bill it"; with a real yes word it is fine
+ACK_ONLY = {"accha", "acha", "achha", "hmm", "hm", "hmmm"}
 YES_VERB_PAIRS = {("kar", "do"), ("bhej", "do"), ("kar", "dijiye"),
                   ("bhej", "dijiye"), ("bana", "do"), ("de", "do")}
 YES_FILL = {"hai", "bhaiya", "bhai", "sir", "dada", "please", "plz", "kar",
             "do", "bhej", "dijiye", "karo", "bhejo", "de", "bana", "sab",
             "ekdum", "bas", "to", "toh", "na", "hi", "bhi", "aap", "ye",
-            "yeh", "wo", "order", "jaldi", "abhi", "thik", "h", "sahab"}
+            "yeh", "wo", "order", "jaldi", "abhi", "thik", "h", "sahab"} | ACK_ONLY
 NO_WORDS = {"nahi", "no", "galat", "mat", "nope", "naa"}
 CANCEL_PHRASES = [("cancel",), ("rehne", "do"), ("mat", "bhejo"),
                   ("mat", "bhejna"), ("nahi", "chahiye"), ("order", "cancel")]
@@ -86,7 +87,7 @@ def is_cancel(text: str, catalog=None) -> bool:
 
 def is_yes(text: str, catalog=None) -> bool:
     w = _words(text)
-    if not w:
+    if not w or text.strip().endswith("?"):     # "haan?" asks, it does not agree
         return False
     if any(x in NO_WORDS for x in w):
         return False

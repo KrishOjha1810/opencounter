@@ -6,6 +6,7 @@ Purchase voucher mirrors it and is unverified against a real Tally
 (research/inventory-tech.md 2(b)). Amounts must balance to the paisa.
 """
 from collections import defaultdict
+from decimal import ROUND_HALF_UP, Decimal
 from xml.sax.saxutils import escape
 
 LEDGERS = {
@@ -39,7 +40,8 @@ def totals(lines: list) -> dict:
     cgst = round(gst / 2, 2)
     sgst = round(gst - cgst, 2)
     gross = round(taxable + cgst + sgst, 2)
-    grand = float(round(gross))
+    # to the rupee, 50 paise up (Python's round() would take 10.50 to 10)
+    grand = float(Decimal(str(gross)).quantize(Decimal("1"), ROUND_HALF_UP))
     return {"taxable": taxable, "cgst": cgst, "sgst": sgst,
             "round": round(grand - gross, 2), "grand": grand,
             "by_rate": dict(by_rate)}

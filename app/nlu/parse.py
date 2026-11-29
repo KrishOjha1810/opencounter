@@ -838,6 +838,8 @@ def public(line: dict, owner: bool = False) -> dict:
            "attrs": dict(line["attrs"])}
     if line.get("remove"):
         out["remove"] = True
+    if line.get("_vague"):
+        out["vague"] = True         # "do-teen peti": a range, not a number
     if owner:
         out["rate"] = line.get("rate")
         out["rate_unit"] = line.get("rate_unit")

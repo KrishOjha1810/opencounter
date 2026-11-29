@@ -139,7 +139,7 @@ def test_text_order_buttons_pick_confirm_bill():
     assert o["state"] == "awaiting_confirm"
     rb = last_to(GUPTA)
     yes = [i for i, _ in ids_of(rb) if i.startswith("yes:")]
-    assert yes == [f"yes:{o['id']}"]
+    assert len(yes) == 1 and yes[0].startswith(f"yes:{o['id']}:")   # carries the read-back version
 
     post(mock.inbound(GUPTA, button=(yes[0], "Haan, sahi hai")))
     o = current("gupta")

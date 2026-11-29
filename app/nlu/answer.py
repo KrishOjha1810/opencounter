@@ -12,10 +12,11 @@ from .numbers import tag
 
 ORDINALS = {
     0: {"pehla", "pehle", "pahla", "pahle", "pehli", "pahli", "first", "1st",
-        "pehlewala", "starting"},
+        "pehlewala", "starting", "pahlaa", "pehlaa"},      # last two: Devanagari
     1: {"doosra", "dusra", "doosri", "dusri", "doosre", "dusre", "second",
-        "2nd", "dusara"},
-    2: {"teesra", "tisra", "teesri", "tisri", "teesre", "tisre", "third", "3rd"},
+        "2nd", "dusara", "dusraa", "doosraa"},
+    2: {"teesra", "tisra", "teesri", "tisri", "teesre", "tisre", "third", "3rd",
+        "teesraa", "tisraa"},
     3: {"chautha", "chauthi", "chauthe", "fourth", "4th"},
 }
 LAST_WORDS = {"aakhri", "akhri", "aakhiri", "akhiri", "last", "antim", "aakhir",

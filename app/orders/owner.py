@@ -465,9 +465,11 @@ async def _handle(phone, text, button, image) -> list:
         if it_ == "approve" or kind == "bill":
             oid = asked.get("order_id") if kind == "bill" else None
             if oid is None:
-                att = db.one("SELECT id FROM orders WHERE state = 'needs_attention' "
-                             "ORDER BY id DESC LIMIT 1")
-                oid = att["id"] if att else None
+                att = db.q("SELECT id FROM orders WHERE state = 'needs_attention' "
+                           "ORDER BY id DESC LIMIT 4")
+                if len(att) > 1:
+                    return _which_order(att)       # never guess which bill
+                oid = att[0]["id"] if att else None
             if oid:
                 return await _bill_and_tell(oid, phone)
             return [Reply("Koi order ruka hua nahi hai.", "कोई ऑर्डर रुका हुआ नहीं है।")]
@@ -499,6 +501,19 @@ async def _handle(phone, text, button, image) -> list:
     if it_ == "summary":
         return [summary_answer()]
     return [Reply("Samajh nahi aaya. " + HELP, "समझ नहीं आया। " + HELP_HI)]
+
+
+def _which_order(rows: list) -> list:
+    """Several orders wait for the owner: 'haan bana do' must say which."""
+    btns, names = [], []
+    for r in rows[:3]:
+        o = db.one("SELECT o.id, o.ref, o.total, p.display FROM orders o JOIN "
+                   "party p ON p.id = o.party_id WHERE o.id = ?", r["id"])
+        names.append(f"{o['display']} (Rs {say.rupees(o['total'])})")
+        btns.append({"id": f"bill:{o['id']}", "label": o["display"]})
+    return [Reply(f"{len(rows) if len(rows) < 4 else 'Kai'} order ruke hain: "
+                  + ", ".join(names) + ". Kiska bill banaun?",
+                  "कई ऑर्डर रुके हैं। किसका बिल बनाऊं?", btns)]
 
 
 def _pick_purchase(phone: str, lid: int, k) -> list:
