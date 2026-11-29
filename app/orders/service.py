@@ -417,6 +417,10 @@ async def on_message(pid: str, text: str, button: str | None = None,
                       "आपका नंबर हमारे पास नहीं है। मालिक को बता दिया।", to=pid)]
     order = open_order(pid)
     text = (text or "").strip()
+    from ..ops import routes as ops_routes   # returns, "maal kab aayega"
+    hooked = await ops_routes.retailer(pid, text, button, order)
+    if hooked is not None:
+        return hooked
     bkind, bid = _button(button)
     if not button and wants_bill(text) and not order:
         last = db.one("SELECT id FROM orders WHERE party_id = ? AND state = "

@@ -23,4 +23,13 @@ NOTES = [
     ("o3", "owner", "Kya khatam ho raha hai?", "Kya khatam ho raha hai",
      "क्या खत्म हो रहा है"),
     ("o4", "owner", "Aaj ka hisaab", "Aaj ka hisaab batao", "आज का हिसाब बताओ"),
+    # owner operations (app/ops); typed text until a voice file is made
+    ("o5", "owner", "Order bana do (supplier ko PO)", "Order bana do", "ऑर्डर बना दो"),
+    ("o6", "owner", "Aaj kya pack karna hai?", "Aaj kya pack karna hai",
+     "आज क्या पैक करना है"),
+    ("o7", "owner", "Kya expire hone wala hai?", "Kya expire hone wala hai",
+     "क्या एक्सपायर होने वाला है"),
+    ("n6", "order", "Maal kab aayega?", "Maal kab aayega", "माल कब आएगा"),
+    ("n7", "order", "Surf ki ek peti wapas", "Surf ki ek peti wapas leni hai",
+     "सर्फ की एक पेटी वापस लेनी है"),
 ]

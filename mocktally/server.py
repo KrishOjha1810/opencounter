@@ -26,7 +26,9 @@ RATES = sorted({i[7] for i in data.ITEMS})
 LEDGERS = PARTIES | {"CGST Output", "SGST Output", "CGST Input", "SGST Input",
                      "Round Off"} | {f"Sales GST {r:g}%" for r in RATES} | {
                          f"Purchase GST {r:g}%" for r in RATES}
-VTYPES = {"Sales", "Sales Order", "Purchase"}
+VTYPES = {"Sales", "Sales Order", "Purchase", "Purchase Order", "Credit Note"}
+SUPPLIER_LEDGERS = {s[1] for s in data.SUPPLIERS}
+RETAILER_LEDGERS = {p[1] for p in data.PARTIES}
 CTRL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
 
 
@@ -61,6 +63,9 @@ def check(v) -> str:
     party = v.findtext("PARTYLEDGERNAME")
     if party not in PARTIES:
         return f"Ledger '{party}' does not exist!"
+    err = check_ops(v, vtype, party)
+    if err:
+        return err
     total = 0.0
     for le in v.findall("LEDGERENTRIES.LIST"):
         name = le.findtext("LEDGERNAME")
@@ -90,6 +95,28 @@ def check(v) -> str:
         total += amt(ie)
     if abs(round(total, 2)) >= 0.01:
         return f"Voucher totals do not match! Diff: {abs(total):.2f}"
+    return ""
+
+
+def check_ops(v, vtype: str, party: str) -> str:
+    """Purchase Order and Credit Note rules (owner operations): a PO goes
+    to a supplier and is not an invoice; a Credit Note goes to a customer,
+    and must name the bill it is against."""
+    if vtype == "Purchase Order":
+        if party not in SUPPLIER_LEDGERS:
+            return f"Ledger '{party}' is not under Sundry Creditors!"
+        if (v.findtext("ISINVOICE") or "No") != "No":
+            return "Purchase Order cannot be an invoice"
+    if vtype == "Credit Note":
+        if party not in RETAILER_LEDGERS:
+            return f"Ledger '{party}' is not under Sundry Debtors!"
+        ref = None
+        for le in v.findall("LEDGERENTRIES.LIST"):
+            if le.findtext("LEDGERNAME") == party:
+                ref = le.find("BILLALLOCATIONS.LIST")
+        if ref is None or (ref.findtext("BILLTYPE") or "") != "Agst Ref" \
+                or not (ref.findtext("NAME") or "").strip():
+            return "Credit Note must be against a bill (Agst Ref)"
     return ""
 
 

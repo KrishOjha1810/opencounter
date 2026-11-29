@@ -425,3 +425,11 @@ svg { display: block; flex: none; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
+
+/* ---------- owner operations (app/ops): supplier POs, returns, dispatch, packing ---------- */
+.sheet-head .opspack { min-height: 30px; padding: 3px 10px; font-size: 13.5px; }
+.sheet.ops .said { margin-top: 6px; }
+.sheet.ops .efoot .info small { display: block; width: 100%; font-size: 12.5px; color: var(--ink-3); }
+.sheet.ops .doc { font-size: 14px; color: var(--acc); font-weight: 500; text-decoration: underline; text-underline-offset: 3px; }
+.sheet.ops .entry.att { box-shadow: inset 3px 0 0 var(--red); }
+.opsdisp { font-weight: 500; }

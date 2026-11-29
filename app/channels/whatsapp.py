@@ -383,18 +383,22 @@ async def send_reply(phone: str, text: str, buttons: list | None = None,
     return res["ok"]
 
 
-async def send_document(phone: str, name: str, caption: str) -> bool:
-    """The bill PDF as a WhatsApp document, with the reply as its caption."""
+async def send_document(phone: str, name: str, caption: str,
+                        filename: str | None = None) -> bool:
+    """The bill PDF as a WhatsApp document, with the reply as its caption.
+    filename overrides the 'Bill-<no>.pdf' name (a purchase order)."""
     path = config.UPLOAD_DIR / name
     mid = await upload_media(path, "application/pdf") if path.exists() else None
     if not mid:
         return (await _post_message(build(phone, caption)))["ok"]
     no = name.split("-")[1] if name.count("-") >= 2 else ""
+    if filename is None and name.startswith("po-") and name.count("-") >= 2:
+        filename = name[3:].rsplit("-", 1)[0] + ".pdf"      # PO-20261129-0001.pdf
     res = await _post_message({"messaging_product": "whatsapp",
                                "recipient_type": "individual",
                                "to": phone.lstrip("+"), "type": "document",
                                "document": {"id": mid, "caption": clip(caption, 1024),
-                                            "filename": f"Bill-{no or 'copy'}.pdf"}})
+                                            "filename": filename or f"Bill-{no or 'copy'}.pdf"}})
     return res["ok"]
 
 

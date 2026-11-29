@@ -148,6 +148,8 @@ def init(reset: bool = False):
     c.executescript(SCHEMA)
     if not one("SELECT 1 AS x FROM item LIMIT 1"):
         seed()
+    from .ops import schema as ops_schema   # owner operations (app/ops)
+    ops_schema.ensure(c, reset)
     from .channels import phones      # real WhatsApp numbers from the env
     phones.apply(c)
 
