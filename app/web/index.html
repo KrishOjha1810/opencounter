@@ -3,125 +3,133 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="light dark">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#2B2925">
 <title>OpenCounter</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232A37A6'/%3E%3Crect x='12' y='6' width='8' height='13' rx='4' fill='%23F0B400'/%3E%3Crect x='15' y='21' width='2' height='5' fill='%23F0B400'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231D6B54'/%3E%3Cpath d='M8 11h16M8 16h16M8 21h10' stroke='%23FAFAF7' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hind:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<a class="skip" href="#desk">Order desk par jaiye</a>
 
 <header class="top">
-  <div class="brand"><b id="brandName">OpenCounter</b><span id="companyName">Order desk aur stock book</span></div>
-  <span class="badge-offline" title="No API keys, no cloud. Speech, OCR and Tally mock run on this machine."><i></i>No keys, runs on this machine</span>
-  <span class="speed" id="speed" title="Message aane se jawab tayyar hone tak (awaaz se text, samajh, stock, bill, awaaz)">Jawab mein: <b>-</b></span>
-  <div class="health" id="health" aria-live="polite"></div>
-  <button class="btn slim" id="resetBtn" type="button">Demo reset</button>
+  <div class="brand">
+    <b id="brandName">OpenCounter</b>
+    <span id="companyName">Order desk aur stock book</span>
+  </div>
+  <div class="status">
+    <p class="speed" id="speed" title="Message aane se jawab tayyar hone tak">Jawab <b>-</b></p>
+    <ul class="health" id="health" aria-label="System haal" aria-live="polite"></ul>
+  </div>
+  <button class="btn quiet" id="resetBtn" type="button">Demo reset</button>
 </header>
+
+<div class="guide" id="guide">
+  <p><b id="guideWho">Ab</b> <span id="guideText">Load ho raha hai</span></p>
+  <p class="nomic" data-nomic hidden>Mic ke liye localhost ya HTTPS chahiye. Sample tap kariye.</p>
+</div>
 
 <main class="stage">
 
-  <section class="col" aria-label="Phones">
-    <div class="say hint" id="sayCard">
-      <div class="txt">
-        <h2>Yeh boliye <span>(say this)</span></h2>
-        <p class="line" lang="hi-Latn">"Bhaiya, Maggi teen packet aur Parle-G das wala do peti bhej do"</p>
-        <p class="how" id="sayHow">Mic dabaa ke rakhiye, boliye, chhodiye. <span id="sayParty"></span></p>
-        <p class="nomic" data-nomic hidden>Mic needs localhost or HTTPS. Tap a sample note.</p>
-        <div class="chips" id="sayChips"></div>
-      </div>
-      <button class="bigmic" id="sayMic" type="button" aria-label="Dabaa ke boliye (hold to talk)" data-mic="order">
-        <svg width="34" height="34" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg>
-      </button>
-    </div>
-
-    <div class="phones">
-      <div class="phonewrap" id="wrap-order">
-        <div class="phone" aria-label="Dukaan (Order line)">
-          <div class="phead">
-            <div class="avatar" aria-hidden="true">D</div>
-            <div class="who">
-              <b>Dukaan (Order line)</b>
-              <label class="sr" for="partySel">Party</label>
-              <select id="partySel"></select>
-            </div>
-            <span class="demo-tag">Demo chat</span>
-          </div>
-          <div class="chat" id="chat-order" aria-live="polite"></div>
-          <div class="composer" id="comp-order">
-            <form data-line="order"><input type="text" placeholder="Likh ke bhejo (type)" aria-label="Order line message" autocomplete="off"></form>
-            <div class="rec-label" hidden><i></i>Sun raha hoon, boliye</div>
-            <button class="mic" type="button" aria-label="Dabaa ke boliye (hold to talk)" data-mic="order">
-              <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg>
-            </button>
-          </div>
+  <section class="line-col" id="wrap-order" aria-labelledby="orderTitle">
+    <div class="phone">
+      <div class="phead">
+        <span class="avatar" aria-hidden="true">D</span>
+        <div class="who">
+          <h2 id="orderTitle">Dukaan <span>order line</span></h2>
+          <label class="sr" for="partySel">Kis dukaan se order (party)</label>
+          <select id="partySel"></select>
         </div>
-        <p class="sublabel">Sample awaaz (tap to send)</p>
-        <div class="chips" id="chips-order"></div>
       </div>
-
-      <div class="phonewrap" id="wrap-owner">
-        <div class="phone" aria-label="Malik (Owner line)">
-          <div class="phead">
-            <div class="avatar" aria-hidden="true">M</div>
-            <div class="who">
-              <b>Malik (Owner line)</b>
-              <label class="sr" for="staffSel">Staff</label>
-              <select id="staffSel"></select>
-            </div>
-            <span class="demo-tag">Demo chat</span>
-          </div>
-          <div class="chat" id="chat-owner" aria-live="polite"></div>
-          <div class="composer" id="comp-owner">
-            <button class="cam" type="button" id="camBtn" aria-label="Bill ki photo (supplier bill photo)" title="Bill ki photo">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M9 3 7.2 5H4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3.2L15 3H9zm3 14a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9zm0-2a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z"/></svg>
-            </button>
-            <input type="file" id="billFile" accept="image/*" hidden>
-            <form data-line="owner"><input type="text" placeholder="Likh ke bhejo (type)" aria-label="Owner line message" autocomplete="off"></form>
-            <div class="rec-label" hidden><i></i>Sun raha hoon, boliye</div>
-            <button class="mic" type="button" aria-label="Dabaa ke boliye (hold to talk)" data-mic="owner">
-              <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg>
-            </button>
-          </div>
-        </div>
-        <p class="sublabel">Sample awaaz (tap to send)</p>
-        <div class="chips" id="chips-owner"></div>
-        <p class="sublabel">Bill ki photo, sample (tap to send)</p>
-        <div class="bills" id="bills-owner"></div>
+      <div class="chat" id="chat-order" role="log" aria-live="polite" aria-label="Order line chat"></div>
+      <div class="composer" id="comp-order">
+        <form data-line="order"><input type="text" placeholder="Likh ke bhejiye" aria-label="Order line par likh ke bhejiye" autocomplete="off" enterkeyhint="send"></form>
+        <div class="rec-label" hidden><i></i>Sun raha hoon, boliye. Chhodne par jayega.</div>
+        <button class="mic" type="button" aria-label="Dabaa ke boliye, chhodne par bhej denge" data-mic="order">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg>
+        </button>
       </div>
     </div>
-    <p class="nomic" data-nomic hidden>Mic needs localhost or HTTPS. Tap a sample note.</p>
+    <div class="tray">
+      <h3>Sample awaaz <span>tap karte hi jayegi</span></h3>
+      <div class="samples" id="chips-order"></div>
+    </div>
   </section>
 
-  <section class="col" aria-label="Order Desk">
-    <h2 class="col-head">Order Desk <small>Aaye hue order, naye upar</small></h2>
-    <div class="ledger" id="ledger"></div>
-    <div class="list" id="orders" aria-live="polite"></div>
-    <h2 class="col-head">Maal aaya <small>Purchases: awaaz ya bill ki photo se</small></h2>
-    <div class="list" id="purchases"></div>
+  <section class="line-col" id="wrap-owner" aria-labelledby="ownerTitle">
+    <div class="phone">
+      <div class="phead">
+        <span class="avatar owner" aria-hidden="true">M</span>
+        <div class="who">
+          <h2 id="ownerTitle">Malik <span>owner line</span></h2>
+          <label class="sr" for="staffSel">Kaun bol raha hai (staff)</label>
+          <select id="staffSel"></select>
+        </div>
+      </div>
+      <div class="chat" id="chat-owner" role="log" aria-live="polite" aria-label="Owner line chat"></div>
+      <div class="composer" id="comp-owner">
+        <button class="cam" type="button" id="camBtn" aria-label="Supplier bill ki photo bhejiye" title="Bill ki photo">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M9 3 7.2 5H4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3.2L15 3H9zm3 14a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9zm0-2a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z"/></svg>
+        </button>
+        <input type="file" id="billFile" accept="image/*" hidden>
+        <form data-line="owner"><input type="text" placeholder="Likh ke bhejiye" aria-label="Owner line par likh ke bhejiye" autocomplete="off" enterkeyhint="send"></form>
+        <div class="rec-label" hidden><i></i>Sun raha hoon, boliye. Chhodne par jayega.</div>
+        <button class="mic" type="button" aria-label="Dabaa ke boliye, chhodne par bhej denge" data-mic="owner">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg>
+        </button>
+      </div>
+    </div>
+    <div class="tray">
+      <h3>Sample awaaz <span>tap karte hi jayegi</span></h3>
+      <div class="samples" id="chips-owner"></div>
+      <h3>Supplier bill ki photo</h3>
+      <div class="bills" id="bills-owner"></div>
+    </div>
   </section>
 
-  <section class="col right" aria-label="Stock and Tally">
-    <div class="col">
-      <h2 class="col-head">Stock <small>Bacha hua maal (available)</small></h2>
+  <section class="desk" id="desk" aria-labelledby="deskTitle" tabindex="-1">
+    <div class="sheet">
+      <div class="sheet-head">
+        <h2 id="deskTitle">Order desk</h2>
+        <p class="ledger" id="ledger"></p>
+      </div>
+      <div class="entries" id="orders" aria-live="polite"></div>
+    </div>
+    <div class="sheet">
+      <div class="sheet-head">
+        <h2>Maal aaya</h2>
+        <p class="ledger">Awaaz ya bill ki photo se</p>
+      </div>
+      <div class="entries" id="purchases"></div>
+    </div>
+  </section>
+
+  <section class="side" aria-label="Stock aur Tally">
+    <div class="sheet">
+      <div class="sheet-head">
+        <h2>Stock</h2>
+        <label class="lowonly"><input type="checkbox" id="lowOnly"> Sirf kam wale</label>
+      </div>
       <div class="stockbar">
-        <label class="sr" for="stockFilter">Item dhoondho</label>
-        <input type="search" id="stockFilter" placeholder="Item dhoondho (search)">
-        <label><input type="checkbox" id="lowOnly"> Sirf kam</label>
+        <label class="sr" for="stockFilter">Item dhoondhiye</label>
+        <input type="search" id="stockFilter" placeholder="Item dhoondhiye">
       </div>
-      <div class="panel stock" id="stock"></div>
+      <div class="stock" id="stock"></div>
     </div>
-    <div class="col">
-      <h2 class="col-head">Tally <small>Vouchers</small></h2>
-      <div class="panel">
-        <div class="tallyhead">
-          <div><b>Mock Tally (demo)</b><span id="tallyState">Jaanch rahe hain</span></div>
-          <label class="switch" title="Demo: Tally ko band ya chalu karo">
-            <input type="checkbox" id="tallySwitch" checked>
-            <span id="tallySwitchLabel">Tally chalu</span>
-          </label>
-        </div>
-        <div class="vouchers" id="vouchers"></div>
+    <div class="sheet">
+      <div class="sheet-head">
+        <h2>Tally</h2>
+        <label class="switch">
+          <input type="checkbox" id="tallySwitch" checked>
+          <span class="track" aria-hidden="true"></span>
+          <span id="tallySwitchLabel">Tally chalu</span>
+        </label>
       </div>
+      <p class="tallystate" id="tallyState">Jaanch rahe hain</p>
+      <div class="vouchers" id="vouchers"></div>
     </div>
   </section>
 </main>
