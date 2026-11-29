@@ -218,9 +218,16 @@ def purchase_readback(p: dict, phone: str) -> list:
     ro += f". Kul Rs {say.rupees(p['total'])}."
     hi += f"। कुल {say.num_hi(p['total'])} रुपये।"
     if p["source"] == "photo" and p.get("printed_total"):
+        from ..tally.xml import totals
+        every = totals([{"amount": l["amount"] or 0, "gst_rate": l["gst_rate"] or 0}
+                        for l in ls])["grand"]
         if abs((p["printed_total"] or 0) - p["total"]) <= 2:
             ro += " Bill ka total mil gaya."
             hi += " बिल का टोटल मिल गया।"
+        elif unknown and abs((p["printed_total"] or 0) - every) <= 2:
+            ro += (f" Bill ka total Rs {say.rupees(p['printed_total'])} mil gaya; "
+                   f"chhodi hui cheezon ke Rs {say.rupees(every - p['total'])} kam kiye.")
+            hi += " बिल का टोटल मिल गया, छोड़ी हुई चीज़ें कम कीं।"
         else:
             ro += f" Dhyan dein: bill par Rs {say.rupees(p['printed_total'])} likha hai."
             hi += f" ध्यान दें: बिल पर {say.num_hi(p['printed_total'])} लिखा है।"

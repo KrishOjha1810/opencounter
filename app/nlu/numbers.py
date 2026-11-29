@@ -124,6 +124,11 @@ def _is_unitish(t):
 
 def tag(tokens: list[str]) -> list[Tok]:
     """Turn a token list into Tok objects, merging number phrases."""
+    # "tin" is teen (3) inside a spoken number: "ek hazaar tin sau".
+    tokens = ["teen" if t == "tin" and (
+        (k + 1 < len(tokens) and tokens[k + 1] in ("sau", "hazaar", "hazar", "lakh"))
+        or (k > 0 and tokens[k - 1] in ("hazaar", "hazar", "lakh")))
+        else t for k, t in enumerate(tokens)]
     out: list[Tok] = []
     i, n = 0, len(tokens)
     while i < n:

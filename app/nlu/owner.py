@@ -14,10 +14,10 @@ from .parse import parse_lines, public
 COUNT_RX = re.compile(r"\b(asal|asli|gin liya|gin li|ginti|gina|counted|count|actually|physically|asal mein)\b")
 IN_RX = re.compile(r"\b(aaya|aayi|aaye|aa gaya|aa gayi|aa gaye|received|utra|utri|utre|"
                    r"kharida|kharidi|purchase|mila|mili|mil gaya|aai|ayi|aya)\b")
-LOW_RX = re.compile(r"\b(khatam|mangwana|mangana|mangwa|mangwani|kam ho|low stock|"
+LOW_RX = re.compile(r"\b(khatam|khatm|khtam|khatham|mangwana|mangana|mangwa|mangwani|kam ho|low stock|"
                     r"reorder|kya lana|kya mangaye|order karna hai)\b")
 QUERY_RX = re.compile(r"\b(kitna|kitni|kitne|stock)\b")
-SUMMARY_RX = re.compile(r"\b(hisab|hisaab|summary|report|bikri|bika|kitne order|"
+SUMMARY_RX = re.compile(r"\b(hisab|hisaab|hisaab|his aab|hai saath|aaj ka kaam|summary|report|bikri|bika|kitne order|"
                         r"order kitne|aaj ka total|sale kitni|galla)\b")
 APPROVE_RX = re.compile(r"\b(bana do|bill bana|bill kar|approve|bill bhej|bill nikal|"
                         r"bill banao|banao)\b")
@@ -45,8 +45,10 @@ def parse_owner(text: str, catalog: list) -> dict:
     has_qty = any(l["qty"] is not None for l in lines)
     if COUNT_RX.search(s) and has_qty:
         out.update(intent="count", lines=with_item)
-    elif IN_RX.search(s) and (has_qty or with_item):
-        out.update(intent="stock_in", lines=with_item, supplier_hint=_supplier(s))
+    elif IN_RX.search(s) and any(l["family"] for l in lines):
+        # only lines that name an item; stray number words are not items
+        out.update(intent="stock_in", lines=[l for l in with_item if l["family"]],
+                   supplier_hint=_supplier(s))
     elif LOW_RX.search(s):
         out["intent"] = "low_stock"
     elif QUERY_RX.search(s) and any(l["family"] for l in lines):
