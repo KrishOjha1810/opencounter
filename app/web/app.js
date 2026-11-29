@@ -68,7 +68,9 @@
   var ICON = {
     play: '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>',
     pause: '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg>',
-    wave: '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 10h2v4H3zm4-3h2v10H7zm4-4h2v18h-2zm4 4h2v10h-2zm4 3h2v4h-2z"/></svg>'
+    wave: '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 10h2v4H3zm4-3h2v10H7zm4-4h2v18h-2zm4 4h2v10h-2zm4 3h2v4h-2z"/></svg>',
+    tick1: '<svg width="14" height="10" viewBox="0 0 14 10" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M1.5 5.2l3 3L11 1.5"/></svg>',
+    tick2: '<svg width="17" height="10" viewBox="0 0 17 10" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M1 5.2l3 3L10.5 1.5M7.2 7.6l.8.6L14.5 1.5"/></svg>'
   };
 
   // ---------------------------------------------------------------- toasts
@@ -135,7 +137,6 @@
       var p = player.play();
       if (p && p.catch) p.catch(function () { unlocked = false; });
     } catch (e) { unlocked = false; }
-    document.querySelector(".say") && document.querySelector(".say").classList.remove("hint");
   }
   document.addEventListener("pointerdown", unlockAudio, { capture: true });
   document.addEventListener("keydown", unlockAudio, { capture: true });
@@ -164,23 +165,61 @@
   player.addEventListener("play", syncPlayButtons);
   player.addEventListener("timeupdate", function () {
     if (!playing.key) return;
-    var pct = player.duration ? (player.currentTime / player.duration) * 100 : 0;
-    document.querySelectorAll('[data-pkey="' + cssEsc(playing.key) + '"] .bar i').forEach(function (i) { i.style.width = pct + "%"; });
+    var frac = player.duration ? player.currentTime / player.duration : 0;
+    document.querySelectorAll('[data-pkey="' + cssEsc(playing.key) + '"]').forEach(function (box) { paintWave(box, frac); });
   });
   function cssEsc(s) { return String(s).replace(/["\\]/g, "\\$&"); }
   function syncPlayButtons() {
     document.querySelectorAll("[data-pkey]").forEach(function (box) {
       var on = box.getAttribute("data-pkey") === playing.key && !player.paused;
       var b = box.querySelector(".pp");
-      if (b) { b.innerHTML = on ? ICON.pause : ICON.play; b.setAttribute("aria-label", on ? "Roko (pause)" : "Suno (play)"); }
-      if (!on) { var i = box.querySelector(".bar i"); if (i && box.getAttribute("data-pkey") !== playing.key) i.style.width = "0"; }
+      if (b) { b.innerHTML = on ? ICON.pause : ICON.play; b.setAttribute("aria-label", on ? "Roko" : "Suniye"); }
+      if (box.getAttribute("data-pkey") !== playing.key) paintWave(box, 0);
     });
   }
-  function audioBox(cls, key, url, durText) {
-    var btn = h("button", { class: "pp", type: "button", "aria-label": "Suno (play)", html: ICON.play,
+  function paintWave(box, frac) {
+    var bars = box.querySelectorAll(".wave i");
+    var upto = Math.round(frac * bars.length);
+    bars.forEach(function (b, i) { b.classList.toggle("on", i < upto); });
+  }
+
+  // Voice-note bars: a fixed pseudo waveform per note, so the same note always looks the same.
+  function waveBars(seed, n) {
+    var x = 0;
+    for (var i = 0; i < seed.length; i++) x = (x * 31 + seed.charCodeAt(i)) >>> 0;
+    var w = h("span", { class: "wave", "aria-hidden": "true" }), prev = 0.5;
+    for (var k = 0; k < n; k++) {
+      x = (x * 1103515245 + 12345) >>> 0;
+      prev = prev * 0.25 + ((x >>> 16) / 65535) * 0.75;
+      var env = Math.sin(Math.PI * (k + 0.5) / n) * 0.5 + 0.5;
+      w.appendChild(h("i", { style: "height:" + Math.round(4 + prev * 20 * env) + "px" }));
+    }
+    return w;
+  }
+  var durCache = {};
+  function fmtDur(sec) {
+    if (!isFinite(sec) || sec <= 0) return "";
+    sec = Math.max(1, Math.round(sec));
+    return Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0");
+  }
+  function fillDur(el, url) {
+    if (durCache[url] !== undefined) { el.textContent = durCache[url]; return; }
+    if (MOCK) return;
+    var a = new Audio();
+    a.preload = "metadata";
+    a.addEventListener("loadedmetadata", function () {
+      durCache[url] = fmtDur(a.duration);
+      document.querySelectorAll('[data-durfor="' + cssEsc(url) + '"]').forEach(function (d) { d.textContent = durCache[url]; });
+    });
+    a.src = url;
+  }
+  function voiceNote(key, url, label) {
+    var btn = h("button", { class: "pp", type: "button", "aria-label": "Suniye", html: ICON.play,
       onclick: function () { playKey(key, url); } });
-    return h("div", { class: cls, "data-pkey": key }, btn, h("div", { class: "bar" }, h("i")),
-      h("span", { class: cls === "vn" ? "dur" : "t" }, durText || ""));
+    var dur = h("span", { class: "dur", "data-durfor": url }, "");
+    fillDur(dur, url);
+    return h("div", { class: "vn", "data-pkey": key, role: "group", "aria-label": label },
+      btn, h("span", { class: "body" }, waveBars(url, 30), dur));
   }
 
   // ---------------------------------------------------------------- recording
@@ -286,6 +325,7 @@
     if (f.file) fd.append("file", f.file, f.file.name || "upload");
     showTyping(line, true);
     return api("/api/messages", { method: "POST", body: fd }).then(function (res) {
+      if (f.kind === "button" && res && res.message_id) { taps.set(tapKey(line, res.message_id), f.text || ""); renderChat(line); }
       // The message itself arrives over the socket. Refetch if it has not shown up in a while.
       setTimeout(function () {
         if (res && res.message_id && !S.msgs[line].some(function (m) { return m.id === res.message_id; })) loadMessages(line);
@@ -298,11 +338,12 @@
     var chat = $("chat-" + line);
     var t = chat.querySelector(".typing");
     if (on) {
-      if (!t) { t = h("div", { class: "typing" }, "Sun raha hai..."); chat.appendChild(t); }
-      chat.scrollTop = chat.scrollHeight;
+      if (!t) { t = h("div", { class: "typing", "aria-label": "Jawab aa raha hai" }, h("span", { "aria-hidden": "true" }, h("i"), h("i"), h("i")), line === "order" ? "Dukaan sun rahi hai" : "Padh rahe hain"); chat.appendChild(t); }
+      toBottom(chat);
       clearTimeout(typingTimers[line]);
       typingTimers[line] = setTimeout(function () { showTyping(line, false); }, 20000);
     } else if (t) t.remove();
+    renderGuide();
   }
 
   // ---------------------------------------------------------------- chat rendering
@@ -316,50 +357,111 @@
     }).catch(fail("Chat load nahi hua"));
   }
 
+  // Labels of tapped reply buttons, kept in this browser only (the server stores a tap without its label).
+  var taps = (function () {
+    var KEY = "oc-taps", m = {};
+    try { m = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (e) { m = {}; }
+    function save() { try { localStorage.setItem(KEY, JSON.stringify(m)); } catch (e) { /* private mode */ } }
+    return {
+      get: function (k) { return m[k]; },
+      set: function (k, v) { m[k] = v; save(); },
+      clear: function () { m = {}; save(); }
+    };
+  })();
+  function tapKey(line, id) { return line + ":" + (S.sender[line] || "") + ":" + id; }
+  var seenMsg = { order: null, owner: null };
+
   function renderChat(line) {
-    var chat = clear($("chat-" + line));
+    var chat = $("chat-" + line);
+    var typing = chat.querySelector(".typing");
+    clear(chat);
     var list = S.msgs[line];
+    var seen = seenMsg[line];
     if (!list.length) {
       chat.appendChild(h("div", { class: "empty" }, line === "order"
-        ? "Mic dabaa ke order boliye, ya neeche sample awaaz tap kariye."
-        : "Maal aaya bataiye, stock poochiye, ya bill ki photo bhejiye."));
+        ? "Abhi koi baat nahi hui. Mic dabaa ke order boliye, ya neeche se sample awaaz bhejiye."
+        : "Maal aaya ho to bataiye, stock poochiye, ya supplier bill ki photo bhejiye."));
+      if (typing) chat.appendChild(typing);
+      seenMsg[line] = new Set();
+      renderGuide();
       return;
     }
-    var lastBtnIdx = -1;
-    list.forEach(function (m, i) { if (m.direction === "out") lastBtnIdx = (m.buttons && m.buttons.length) ? i : -1; });
-    list.forEach(function (m, i) { chat.appendChild(bubble(line, m, i === lastBtnIdx)); });
-    chat.scrollTop = chat.scrollHeight;
+    chat.appendChild(h("div", { class: "day" }, "Aaj"));
+    var last = list[list.length - 1];
+    var liveId = last.direction === "out" && last.buttons && last.buttons.length && !taps.get(tapKey(line, "q" + last.id)) ? last.id : null;
+    var lastOutIdx = -1;
+    list.forEach(function (m, i) { if (m.direction === "out") lastOutIdx = i; });
+    list.forEach(function (m, i) {
+      var prev = list[i - 1];
+      var first = !prev || prev.direction !== m.direction;
+      var isNew = seen && !seen.has(m.id);
+      var el = bubble(line, m, { first: first, read: m.direction === "in" && i < lastOutIdx });
+      if (isNew) el.classList.add("new");
+      chat.appendChild(el);
+      if (m.buttons && m.buttons.length) {
+        var bx = replyButtons(line, m, m.id === liveId);
+        if (isNew) bx.classList.add("new");
+        chat.appendChild(bx);
+      }
+    });
+    seenMsg[line] = new Set(list.map(function (m) { return m.id; }));
+    if (typing) chat.appendChild(typing);
+    toBottom(chat);
+    renderGuide();
   }
 
-  function bubble(line, m, liveButtons) {
+  // Heights settle after fonts, images and durations load, so pin to the bottom a few times.
+  function toBottom(chat) {
+    chat.scrollTop = chat.scrollHeight;
+    requestAnimationFrame(function () { chat.scrollTop = chat.scrollHeight; });
+    setTimeout(function () { chat.scrollTop = chat.scrollHeight; }, 300);
+  }
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () {
+    ["order", "owner"].forEach(function (l) { toBottom($("chat-" + l)); });
+  });
+
+  function replyButtons(line, m, live) {
+    var chosen = taps.get(tapKey(line, "q" + m.id));
+    var wrap = h("div", { class: "mbtns" + (live ? " live" : ""), role: "group",
+      "aria-label": live ? "Jawab chuniye" : "Purane jawab ke button (ab band)" });
+    m.buttons.forEach(function (b) {
+      var bb = h("button", { type: "button", class: chosen === b.label ? "chosen" : null, onclick: function () {
+        if (!live) return;
+        taps.set(tapKey(line, "q" + m.id), b.label);
+        renderChat(line);
+        send(line, { kind: "button", button_id: b.id, text: b.label });
+      } }, b.label);
+      if (!live) bb.disabled = true;
+      wrap.appendChild(bb);
+    });
+    return wrap;
+  }
+
+  function bubble(line, m, o) {
     var mine = m.direction === "in";
-    var el = h("div", { class: "msg " + (mine ? "me" : "bot") + (m.alert ? " alert" : ""), "data-id": m.id });
+    var el = h("div", { class: "msg " + (mine ? "me" : "bot") + (o.first ? " first" : "") + (m.alert ? " alert" : ""), "data-id": m.id });
+    if (m.alert) el.appendChild(h("span", { class: "kicker" }, "Stock ki chetavni"));
     if (m.kind === "image" && m.image_url) {
-      el.appendChild(h("img", { src: m.image_url, alt: "Bill ki photo", loading: "lazy", onclick: function () { lightbox(m.image_url); } }));
+      el.appendChild(h("img", { src: m.image_url, alt: "Supplier bill ki photo", loading: "lazy", onclick: function () { lightbox(m.image_url); } }));
       if (m.text) el.appendChild(h("div", { class: "txt" }, m.text));
     } else if (m.audio_url) {
-      el.appendChild(audioBox("vn", "msg:" + m.id, m.audio_url, mine ? "Awaaz" : "Jawab"));
-      if (m.text) el.appendChild(h("div", { class: "txt" }, m.text));
+      el.appendChild(voiceNote("msg:" + m.id, m.audio_url, mine ? "Bheji hui awaaz" : "Dukaan ki awaaz"));
+      if (m.text) el.appendChild(h("div", { class: mine ? "heard" : "txt" }, m.text));
     } else if (m.kind === "audio") {
-      el.appendChild(h("div", { class: "vn" }, h("span", { class: "pp", html: ICON.wave }), h("span", { class: "dur" }, "Awaaz")));
-      if (m.text) el.appendChild(h("div", { class: "txt" }, m.text));
+      el.appendChild(h("div", { class: "vn" }, h("span", { class: "pp idle", html: ICON.wave }), h("span", { class: "body" }, waveBars(String(m.id), 30), h("span", { class: "dur" }, "Awaaz"))));
+      if (m.text) el.appendChild(h("div", { class: "heard" }, m.text));
+    } else if (mine && m.kind === "button" && !m.text) {
+      el.classList.add("tapped");
+      el.appendChild(h("div", { class: "txt" }, taps.get(tapKey(line, m.id)) || "Button se jawab diya"));
     } else {
       el.appendChild(h("div", { class: "txt" }, m.text || ""));
     }
-    if (m.buttons && m.buttons.length) {
-      var wrap = h("div", { class: "mbtns" + (liveButtons ? "" : " stale") });
-      m.buttons.forEach(function (b) {
-        var bb = h("button", { type: "button", onclick: function () {
-          send(line, { kind: "button", button_id: b.id, text: b.label });
-        } }, b.label);
-        if (!liveButtons) bb.disabled = true;
-        wrap.appendChild(bb);
-      });
-      el.appendChild(wrap);
-    }
-    var meta = time(m.created_at);
-    if (mine && m.kind === "audio" && m.transcript_ms) meta = "Suna " + (m.transcript_ms / 1000).toFixed(1) + "s  " + meta;
-    el.appendChild(h("span", { class: "meta" }, meta));
+    var meta = h("span", { class: "meta" });
+    if (mine && m.kind === "audio" && m.transcript_ms) meta.appendChild(h("span", null, "Suna " + (m.transcript_ms / 1000).toFixed(1) + "s,"));
+    meta.appendChild(h("span", null, time(m.created_at)));
+    if (mine) meta.appendChild(h("span", { class: "tick" + (o.read ? " read" : ""), html: o.read ? ICON.tick2 : ICON.tick1,
+      title: o.read ? "Jawab aa gaya" : "Bheja" }));
+    el.appendChild(meta);
     return el;
   }
 
@@ -385,30 +487,34 @@
   function onTiming(d) {
     if (!d || d.seconds == null) return;
     var b = $("speed").querySelector("b");
-    b.textContent = Number(d.seconds).toFixed(1) + "s";
+    b.textContent = Number(d.seconds).toFixed(1) + " sec";
   }
 
   // ---------------------------------------------------------------- orders
+  // Plain words for every state. Colour class: ok (done), warn (waiting on someone), bad (needs a person), info (working).
   var STATE = {
-    clarifying: ["Pooch rahe hain", "info"],
+    clarifying: ["Poochh rahe hain", "warn"],
     awaiting_confirm: ["Haan ka intezaar", "warn"],
     confirmed: ["Pakka hua", "info"],
     billing: ["Bill ban raha hai", "info"],
-    needs_attention: ["Dhyan chahiye", "bad"],
+    needs_attention: ["Malik dekhein", "bad"],
     billed: ["Bill ban gaya", "ok"],
-    cancelled: ["Cancel hua", ""],
-    not_an_order: ["Order nahi", ""]
+    cancelled: ["Cancel hua", "plain"],
+    not_an_order: ["Order nahi tha", "plain"]
   };
-  var CONF = { sure: "Pakka", check: "Dekho", ask: "Poocha" };
-  var LSTATUS = { short: ["Kam hai (short)", "bad"], pending: ["Baad mein (pending)", "warn"], removed: ["Hata diya", ""] };
+  var CONF = { sure: "Pakka", check: "Dekh lijiye", ask: "Poochna hai" };
+  var LSTATUS = { short: ["Kam hai", "bad"], pending: ["Baad mein", "warn"], removed: ["Hata diya", "plain"] };
   var TALLY = {
-    created: ["Tally mein darj", "ok"], posted: ["Tally mein darj", "ok"], ok: ["Tally mein darj", "ok"], sent: ["Tally ko bheja", "info"],
-    queued: ["Tally ke liye ruka (queued)", "warn"], pending: ["Tally baaki", "warn"], failed: ["Tally fail", "bad"], error: ["Tally fail", "bad"]
+    created: ["Tally mein gaya", "ok"], posted: ["Tally mein gaya", "ok"], ok: ["Tally mein gaya", "ok"], sent: ["Tally ko bheja", "info"],
+    queued: ["Tally band hai, ruka hua", "warn"], pending: ["Tally baaki", "warn"], failed: ["Tally mein nahi gaya", "bad"], error: ["Tally mein nahi gaya", "bad"]
   };
 
-  function stateTag(st) { var s = STATE[st] || [st || "-", ""]; return h("span", { class: "tag " + s[1] }, s[0]); }
-  function confTag(c) { return c ? h("span", { class: "conf " + c }, h("i"), CONF[c] || c) : null; }
-  function tallyTag(t) { if (!t) return null; var x = TALLY[t] || [t, ""]; return h("span", { class: "tag " + x[1] }, x[0]); }
+  function stateTag(st) { var s = STATE[st] || [st || "-", "plain"]; return h("span", { class: "state " + s[1] }, s[0]); }
+  function confTag(l) {
+    if (l.confidence === "sure" && /^poochh/.test(l.note || "")) return h("span", { class: "conf sure" }, "Poochh ke pakka");
+    return l.confidence ? h("span", { class: "conf " + l.confidence }, CONF[l.confidence] || l.confidence) : null;
+  }
+  function tallyTag(t) { if (!t) return null; var x = TALLY[t] || [t, "plain"]; return h("span", { class: "state " + x[1] }, x[0]); }
 
   function renderLedger() {
     var all = Array.from(S.orders.values());
@@ -417,70 +523,79 @@
     var value = billed.reduce(function (a, o) { return a + (Number(o.total) || 0); }, 0);
     var live = all.filter(function (o) { return o.state !== "not_an_order"; }).length;
     var l = clear($("ledger"));
-    l.appendChild(h("div", null, h("b", null, String(live)), h("span", null, "Order")));
-    l.appendChild(h("div", { class: att ? "warn" : "" }, h("b", null, String(att)), h("span", null, "Dhyan chahiye")));
-    l.appendChild(h("div", null, h("b", null, String(billed.length)), h("span", null, "Bill bane")));
-    l.appendChild(h("div", null, h("b", null, rs0(value)), h("span", null, "Bikri (billed)")));
+    if (!live) { l.textContent = "Naye order upar aayenge"; return; }
+    add(l, [h("b", null, String(live)), live === 1 ? " order, " : " order, ",
+      h("b", null, String(billed.length)), " bill, ", h("b", null, rs0(value)), " bikri"]);
+    if (att) add(l, [", ", h("span", { class: "att" }, h("b", null, String(att)), " malik ke paas")]);
   }
 
   function renderOrders() {
     var box = clear($("orders"));
     var list = Array.from(S.orders.values()).sort(byNewest);
     renderLedger();
-    if (!list.length) { box.appendChild(h("div", { class: "empty" }, "Abhi koi order nahi. Order line par ek awaaz bhejiye.")); return; }
+    if (!list.length) { box.appendChild(h("p", { class: "empty" }, "Abhi koi order nahi. Order line par ek awaaz bhejiye, yahan bill banta dikhega.")); renderGuide(); return; }
     list.forEach(function (o) {
       var card = orderCard(o);
       if (!S.seenOrders.has(o.id)) { if (S.seenOrders.size) card.classList.add("arrive"); S.seenOrders.add(o.id); }
       box.appendChild(card);
     });
+    renderGuide();
   }
+
+  function qtyText(q, unit) { return (q !== null && q !== undefined ? num(q) : "?") + (unit ? " " + unit : ""); }
 
   function orderCard(o) {
     var att = o.state === "needs_attention";
-    var cls = "card" + (att ? " att" : "") + (o.state === "billed" ? " done" : "") + (o.state === "cancelled" || o.state === "not_an_order" ? " off" : "");
-    var party = o.party ? o.party.display : "Party?";
-    var card = h("article", { class: cls, "data-id": o.id, "aria-label": "Order, " + party + ", " + rs0(o.total) + ", " + (STATE[o.state] || [o.state])[0] });
-    card.appendChild(h("div", { class: "chead" },
+    var off = o.state === "cancelled" || o.state === "not_an_order";
+    var party = o.party ? o.party.display : "Party pata nahi";
+    var st = STATE[o.state] || [o.state];
+    var card = h("article", { class: "entry" + (att ? " att" : "") + (o.state === "billed" ? " done" : "") + (off ? " off" : ""),
+      "data-id": o.id, "aria-label": "Order, " + party + ", " + rs0(o.total) + ", " + st[0] });
+    card.appendChild(h("div", { class: "ehead" },
       h("h3", null, party),
-      h("span", { class: "meta" }, [o.ref, time(o.created_at)].filter(Boolean).join("  ")),
-      stateTag(o.state),
-      h("span", { class: "amt" }, rs0(o.total))));
-    if (o.audio_url) card.appendChild(audioBox("player", "order:" + o.id, o.audio_url, "Asli awaaz"));
-    if (o.transcript) card.appendChild(h("p", { class: "said" }, "Suna: ", h("q", { lang: "hi-Latn" }, o.transcript)));
+      h("span", { class: "amt" }, rs0(o.total)),
+      h("div", { class: "sub" }, stateTag(o.state), tallyTag(o.tally_status), h("span", null, [shortRef(o.ref), time(o.created_at)].filter(Boolean).join(", ")))));
+    if (o.transcript || o.audio_url) {
+      var pp = o.audio_url ? h("button", { class: "pp", type: "button", "aria-label": "Asli awaaz suniye", html: ICON.play,
+        onclick: function () { playKey("order:" + o.id, o.audio_url); } }) : null;
+      card.appendChild(h("div", { class: "said", "data-pkey": o.audio_url ? "order:" + o.id : null }, pp,
+        o.transcript ? h("q", { lang: "hi-Latn" }, o.transcript) : h("span", null, "Asli awaaz")));
+    }
 
     var lines = (o.lines || []);
     if (lines.length) {
       var tb = h("tbody");
       lines.forEach(function (l) {
-        var opts = (l.options || []).map(function (x) { return x.spoken; }).join(" / ");
-        var st = LSTATUS[l.status];
+        var opts = (l.options || []).map(function (x) { return x.spoken; }).join(", ");
+        var ls = LSTATUS[l.status];
+        var asked = l.confidence === "ask" && !l.item_name;
         tb.appendChild(h("tr", { class: (l.confidence === "ask" ? "ask " : "") + (l.status === "removed" ? "removed" : "") },
           h("td", { class: "item" },
-            h("b", null, l.item_name || (l.confidence === "ask" ? "Poochna hai" : "Pata nahi")),
-            l.phrase ? h("small", { lang: "hi-Latn" }, "\"" + l.phrase + "\"") : null,
+            h("b", null, l.item_name || (asked ? "Kaunsa, poochna hai" : "Pata nahi")),
+            l.phrase ? h("small", { lang: "hi-Latn" }, "“" + l.phrase + "”") : null,
             opts ? h("small", null, "Vikalp: " + opts) : null,
-            l.note ? h("small", null, l.note) : null),
-          h("td", { class: "num" }, (l.qty !== null && l.qty !== undefined ? num(l.qty) : "?") + " " + (l.unit || ""),
+            confTag(l),
+            ls ? h("span", { class: "conf " + (ls[1] === "bad" ? "ask" : ls[1] === "warn" ? "check" : "") }, ls[0] + (l.note && l.status !== "ok" ? ", " + l.note : "")) : null),
+          h("td", { class: "num" }, qtyText(l.qty, l.unit),
             l.base_qty && l.base_qty !== l.qty ? h("small", null, num(l.base_qty) + " pcs") : null),
           h("td", { class: "num hide-sm" }, rs(l.rate)),
-          h("td", { class: "num" }, rs(l.amount)),
-          h("td", null, (l.confidence === "sure" && /^poochh/.test(l.note || "")) ? h("span", { class: "tag ok" }, "Poochh ke pakka") : confTag(l.confidence), st ? h("div", null, h("span", { class: "tag " + st[1] }, st[0])) : null)));
+          h("td", { class: "num" }, rs(l.amount))));
       });
-      card.appendChild(h("div", { class: "tablewrap" }, h("table", { class: "lines" },
-        h("thead", null, h("tr", null, h("th", null, "Item"), h("th", { class: "num" }, "Maatra"), h("th", { class: "num hide-sm" }, "Rate"),
-          h("th", { class: "num" }, "Rakam"), h("th", null, "Bharosa"))), tb)));
+      card.appendChild(h("table", { class: "lines" },
+        h("thead", null, h("tr", null, h("th", { scope: "col" }, "Item"), h("th", { class: "num", scope: "col" }, "Maatra"),
+          h("th", { class: "num hide-sm", scope: "col" }, "Rate"), h("th", { class: "num", scope: "col" }, "Rakam"))), tb));
     }
     if (o.attention && o.attention.length) {
-      card.appendChild(h("div", { class: "attn", role: "note" }, h("b", null, "Kyon ruka: "),
+      card.appendChild(h("div", { class: "attn", role: "note" }, h("b", null, "Kyon ruka"),
         h("ul", null, o.attention.map(function (a) { return h("li", null, a); }))));
     }
-    var foot = h("div", { class: "cfoot" });
+    var foot = h("div", { class: "efoot" });
     foot.appendChild(h("div", { class: "info" },
-      "Kul ", h("b", null, rs(o.total)),
-      o.bill_no ? ["  |  Bill no. ", h("b", null, String(o.bill_no))] : null, " ",
-      tallyTag(o.tally_status)));
+      h("span", null, "Kul ", h("b", null, rs(o.total))),
+      o.bill_no ? h("span", null, "Bill no. ", h("b", null, String(o.bill_no))) : null));
+    var acts = h("div", { class: "acts" });
     if (att) {
-      foot.appendChild(h("button", { class: "btn primary", type: "button", onclick: function (e) {
+      acts.appendChild(h("button", { class: "btn primary", type: "button", onclick: function (e) {
         var btn = e.currentTarget;
         btn.disabled = true;
         api("/api/orders/" + encodeURIComponent(o.id) + "/bill", { method: "POST" }).then(function (r) {
@@ -489,30 +604,38 @@
         }).catch(function (err) { btn.disabled = false; fail("Bill nahi bana")(err); });
       } }, "Bill banao"));
     }
-    if (o.state !== "billed" && o.state !== "cancelled" && o.state !== "not_an_order" && o.state !== "billing") {
-      foot.appendChild(h("button", { class: "btn danger", type: "button", onclick: function (e) {
+    if (o.state !== "billed" && !off && o.state !== "billing") {
+      acts.appendChild(h("button", { class: "btn danger", type: "button", onclick: function (e) {
         var btn = e.currentTarget;
         if (!confirm("Yeh order cancel karein? (" + party + ")")) return;
         btn.disabled = true;
         api("/api/orders/" + encodeURIComponent(o.id) + "/cancel", { method: "POST" }).then(function (r) {
           if (r && r.id) upsertOrder(r);
         }).catch(function (err) { btn.disabled = false; fail("Cancel nahi hua")(err); });
-      } }, "Cancel"));
+      } }, "Order cancel"));
     }
+    if (acts.children.length) foot.appendChild(acts);
     card.appendChild(foot);
     return card;
+  }
+  // "OC-20261129-0014" reads better as "OC-0014" on a busy desk; the full ref stays in the title.
+  function shortRef(ref) {
+    if (!ref) return "";
+    var m = /^([A-Z]+)-\d{8}-(\d+)$/.exec(ref);
+    return m ? m[1] + "-" + m[2] : ref;
   }
 
   function upsertOrder(o) { S.orders.set(o.id, o); renderOrders(); }
 
   // ---------------------------------------------------------------- purchases
-  var PSTATE = { draft: ["Kaccha (draft)", "warn"], reviewing: ["Jaanch baaki", "warn"], confirmed: ["Pakka, stock badha", "ok"], posted: ["Pakka, Tally mein", "ok"], cancelled: ["Cancel hua", ""] };
+  var PSTATE = { draft: ["Kaccha", "warn"], reviewing: ["Jaanch baaki", "warn"], confirmed: ["Stock mein chadha", "ok"], posted: ["Stock mein chadha", "ok"], cancelled: ["Cancel hua", "plain"] };
 
   function renderPurchases() {
     var box = clear($("purchases"));
     var list = Array.from(S.purchases.values()).sort(byNewest);
-    if (!list.length) { box.appendChild(h("div", { class: "empty" }, "Abhi koi maal nahi aaya. Owner line par bataiye ya bill ki photo bhejiye.")); return; }
+    if (!list.length) { box.appendChild(h("p", { class: "empty" }, "Abhi koi maal nahi aaya. Owner line par bataiye ya supplier bill ki photo bhejiye.")); renderGuide(); return; }
     list.forEach(function (p) { box.appendChild(purchaseCard(p)); });
+    renderGuide();
   }
 
   function patchLine(p, l, body) {
@@ -525,68 +648,81 @@
 
   function purchaseCard(p) {
     var open = p.state === "reviewing" || p.state === "draft";
-    var card = h("article", { class: "card" + (open ? "" : " done"), "data-id": p.id });
-    var src = p.source === "photo" ? "Bill ki photo" : p.source === "voice" ? "Awaaz se" : (p.source || "");
-    var ps = PSTATE[p.state] || [p.state || "-", ""];
-    card.appendChild(h("div", { class: "chead" },
-      p.image_url ? h("img", { class: "pthumb", src: p.image_url, alt: "Supplier bill", onclick: function () { lightbox(p.image_url); } }) : null,
-      h("div", null,
-        h("h3", null, p.supplier ? p.supplier.display : "Supplier pata nahi"),
-        h("span", { class: "meta" }, [p.ref, src, time(p.created_at), p.ocr_ms ? "OCR " + (p.ocr_ms / 1000).toFixed(1) + "s" : ""].filter(Boolean).join("  "))),
-      h("span", { class: "tag " + ps[1] }, ps[0]),
+    var card = h("article", { class: "entry" + (open ? "" : " done"), "data-id": p.id });
+    var src = p.source === "photo" ? "bill ki photo" : p.source === "voice" ? "awaaz se" : (p.source || "");
+    var ps = PSTATE[p.state] || [p.state || "-", "plain"];
+    var who = p.supplier ? p.supplier.display : "Supplier pata nahi";
+    card.appendChild(h("div", { class: "ehead" },
+      h("div", { class: "phead2" },
+        p.image_url ? h("img", { class: "pthumb", src: p.image_url, alt: "Supplier bill, bada karke dekhiye", tabindex: "0",
+          onclick: function () { lightbox(p.image_url); },
+          onkeydown: function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); lightbox(p.image_url); } } }) : null,
+        h("div", null, h("h3", null, who),
+          h("div", { class: "sub" }, h("span", { class: "state " + ps[1] }, ps[0]), tallyTag(p.tally_status),
+            h("span", null, [shortRef(p.ref), src, time(p.created_at), p.ocr_ms ? "padhne mein " + (p.ocr_ms / 1000).toFixed(1) + "s" : ""].filter(Boolean).join(", "))))),
       h("span", { class: "amt" }, rs0(p.total))));
 
     var tb = h("tbody");
     (p.lines || []).forEach(function (l) {
       var itemCell;
       var cands = l.candidates || [];
-      if (open && (cands.length > 1 || (cands.length && l.confidence !== "sure") || !l.item_id)) {
-        var sel = h("select", { "aria-label": "Item chuniye", onchange: function () { if (sel.value) patchLine(p, l, { item_id: sel.value }); } });
+      var skipped = !l.item_id && /chhod/.test(l.note || "");
+      var extra = l.note && !skipped ? h("small", null, l.note) : null;
+      if (skipped) {
+        itemCell = h("td", { class: "item" }, h("b", null, "Hamara item nahi"), l.raw_text ? h("small", null, l.raw_text) : null,
+          h("span", { class: "conf" }, "Chhod diya, stock mein nahi jayega"));
+      } else if (open && (cands.length > 1 || (cands.length && l.confidence !== "sure") || !l.item_id)) {
+        var sel = h("select", { "aria-label": "Item chuniye: " + (l.raw_text || ""), onchange: function () { if (sel.value) patchLine(p, l, { item_id: sel.value }); } });
         if (!l.item_id) sel.appendChild(h("option", { value: "" }, "Item chuniye"));
         var seen = {};
         cands.forEach(function (c) {
           seen[c.item_id] = 1;
-          sel.appendChild(h("option", { value: c.item_id, selected: c.item_id === l.item_id }, (c.item_name || c.item_id) + (c.score ? "  (" + Math.round(c.score) + ")" : "")));
+          sel.appendChild(h("option", { value: c.item_id, selected: c.item_id === l.item_id }, c.item_name || c.item_id));
         });
         if (l.item_id && !seen[l.item_id]) sel.insertBefore(h("option", { value: l.item_id, selected: true }, l.item_name || l.item_id), sel.firstChild);
-        // Every stock item, for a line OCR got wrong.
+        // Every stock item, for a line the bill reader got wrong.
         var others = Array.from(S.stock.values()).filter(function (s) { return !seen[s.item_id] && s.item_id !== l.item_id; });
         if (others.length) {
           var g = h("optgroup", { label: "Baaki items" });
           others.forEach(function (s) { g.appendChild(h("option", { value: s.item_id }, s.name)); });
           sel.appendChild(g);
         }
-        itemCell = h("td", { class: "item" }, sel, l.raw_text ? h("small", null, l.raw_text) : null);
+        itemCell = h("td", { class: "item" }, sel, l.raw_text ? h("small", null, l.raw_text) : null, extra, l.confidence !== "sure" ? confTag(l) : null);
       } else {
-        itemCell = h("td", { class: "item" }, h("b", null, l.item_name || "Pata nahi"), l.raw_text ? h("small", null, l.raw_text) : null);
+        itemCell = h("td", { class: "item" }, h("b", null, l.item_name || "Hamara item nahi"), l.raw_text ? h("small", null, l.raw_text) : null,
+          extra, l.item_name ? (l.confidence !== "sure" ? confTag(l) : null) : h("span", { class: "conf" }, "Chhod diya"));
       }
-      var qtyCell = open
-        ? h("td", { class: "num" }, h("input", { type: "number", min: "0", step: "any", value: l.qty, "aria-label": "Maatra",
+      var qtyCell = open && !skipped
+        ? h("td", { class: "num" }, h("input", { type: "number", min: "0", step: "any", value: l.qty, "aria-label": "Maatra, " + (l.item_name || l.raw_text || ""),
             onchange: function (e) { var v = parseFloat(e.target.value); if (!isNaN(v)) patchLine(p, l, { qty: v }); } }), " " + (l.unit || ""),
             l.base_qty ? h("small", null, num(l.base_qty) + " pcs") : null)
-        : h("td", { class: "num" }, num(l.qty) + " " + (l.unit || ""), l.base_qty ? h("small", null, num(l.base_qty) + " pcs") : null);
-      tb.appendChild(h("tr", { class: l.confidence === "ask" ? "ask" : "" },
-        itemCell, qtyCell, h("td", { class: "num" }, rs(l.amount), h("small", null, "@ " + rs(l.rate))), h("td", null, confTag(l.confidence))));
+        : h("td", { class: "num" }, qtyText(l.qty, l.unit), l.base_qty ? h("small", null, num(l.base_qty) + " pcs") : null);
+      tb.appendChild(h("tr", { class: skipped || (!open && !l.item_id) ? "skipped" : (l.confidence === "ask" ? "ask" : "") },
+        itemCell, qtyCell, h("td", { class: "num" }, rs(l.amount), h("small", null, "@ " + rs(l.rate)))));
     });
-    card.appendChild(h("div", { class: "tablewrap" }, h("table", { class: "lines" },
-      h("thead", null, h("tr", null, h("th", null, "Item"), h("th", { class: "num" }, "Maatra"),
-        h("th", { class: "num" }, "Rakam"), h("th", null, "Bharosa"))), tb)));
+    card.appendChild(h("table", { class: "lines" },
+      h("thead", null, h("tr", null, h("th", { scope: "col" }, "Item"), h("th", { class: "num", scope: "col" }, "Maatra"),
+        h("th", { class: "num", scope: "col" }, "Rakam"))), tb));
 
     var check = null;
-    if (p.total_ok === true) check = h("span", { class: "tag ok" }, "Total mila");
-    else if (p.total_ok === false) check = h("span", { class: "tag bad" }, "Total nahi mila");
-    var foot = h("div", { class: "cfoot" },
-      h("div", { class: "info" }, "Kul ", h("b", null, rs(p.total)),
-        p.printed_total !== null && p.printed_total !== undefined ? ["  |  Bill par ", h("b", null, rs(p.printed_total))] : null, " ", check, " ", tallyTag(p.tally_status)));
+    var hasPrinted = p.printed_total !== null && p.printed_total !== undefined;
+    if (p.total_ok === true) check = h("span", { class: "state ok" }, "Bill ka total mila");
+    else if (p.total_ok === false && hasPrinted) {
+      var diff = Number(p.printed_total) - Number(p.total);
+      check = h("span", { class: "state warn" }, diff > 0 ? "Bill se " + rs(diff) + " kam" : "Bill se " + rs(-diff) + " zyada");
+    }
+    var foot = h("div", { class: "efoot" },
+      h("div", { class: "info" }, h("span", null, "Kul ", h("b", null, rs(p.total))),
+        hasPrinted ? h("span", null, "Bill par ", h("b", null, rs(p.printed_total))) : null, check));
     if (open) {
-      foot.appendChild(h("button", { class: "btn primary", type: "button", onclick: function (e) {
+      foot.appendChild(h("div", { class: "acts" }, h("button", { class: "btn primary", type: "button", onclick: function (e) {
         var btn = e.currentTarget;
         btn.disabled = true;
         api("/api/purchases/" + encodeURIComponent(p.id) + "/confirm", { method: "POST" }).then(function (r) {
           if (r && r.id) upsertPurchase(r);
-          toast("Maal stock mein jud gaya");
-        }).catch(function (err) { btn.disabled = false; fail("Confirm nahi hua")(err); });
-      } }, "Confirm"));
+          toast("Maal stock mein chadh gaya");
+        }).catch(function (err) { btn.disabled = false; fail("Stock mein nahi chadha")(err); });
+      } }, "Stock mein chadhao")));
     }
     card.appendChild(foot);
     return card;
@@ -613,7 +749,7 @@
       if (!q) return true;
       return (r.name + " " + (r.spoken || "") + " " + (r.family || "")).toLowerCase().indexOf(q) >= 0;
     });
-    if (!rows.length) { box.appendChild(h("div", { class: "empty", style: "padding:16px;color:var(--ink-3)" }, S.stock.size ? "Kuch nahi mila" : "Stock load ho raha hai")); return; }
+    if (!rows.length) { box.appendChild(h("p", { class: "empty" }, S.stock.size ? (q ? "“" + q + "” naam ka koi item nahi" : "Koi item kam nahi hai") : "Stock load ho raha hai")); return; }
     var fams = new Map();
     rows.forEach(function (r) { var f = r.family || "other"; if (!fams.has(f)) fams.set(f, []); fams.get(f).push(r); });
     fams.forEach(function (list, f) {
@@ -632,16 +768,18 @@
   function stockRow(r) {
     var neg = r.on_hand < 0 || r.available < 0;
     var sub = h("div", { class: "sub" },
-      h("span", null, "Hath mein ", h("b", null, num(r.on_hand))),
-      h("span", null, "Rakha (reserved) ", h("b", null, num(r.reserved))),
-      r.mrp ? h("span", { class: "tag" }, "MRP \u20B9" + num(r.mrp)) : null,
-      r.mrp_batch === "old" ? h("span", { class: "tag warn" }, "Purana MRP") : null,
-      r.mrp_batch === "new" ? h("span", { class: "tag info" }, "Naya MRP") : null,
-      r.low ? h("span", { class: "tag bad" }, "LOW" + (r.suggest_cases ? ", " + num(r.suggest_cases) + " " + (r.case_unit || "peti") + " mangao" : "")) : null);
+      r.mrp ? h("span", null, "MRP ₹" + num(r.mrp)) : null,
+      r.reserved ? h("span", null, num(r.reserved) + " rakha hai") : null,
+      r.reserved ? h("span", null, num(r.on_hand) + " godown mein") : null,
+      r.mrp_batch === "old" ? h("span", { class: "old" }, "Purana MRP") : null,
+      r.mrp_batch === "new" ? h("span", null, "Naya MRP") : null,
+      r.low ? h("span", { class: "low" }, "Kam hai" + (r.suggest_cases ? ", " + num(r.suggest_cases) + " " + (r.case_unit || "peti") + " mangaiye" : "")) : null);
+    var cs = cases(r, r.available);
     return h("button", { class: "srow", type: "button", "data-item": r.item_id, "aria-expanded": S.openMoves && S.openMoves.id === r.item_id ? "true" : "false",
+      "aria-label": r.name + ", " + num(r.available) + " " + (r.base_unit || "pcs") + " bacha" + (r.low ? ", kam hai" : "") + ". Entries dekhiye",
       onclick: function () { toggleMoves(r.item_id); } },
-      h("div", { class: "nm" }, r.name, r.spoken ? h("small", { lang: "hi-Latn" }, r.spoken) : null),
-      h("div", { class: "av" + (neg ? " neg" : "") }, h("b", null, num(r.available)), h("small", null, (r.base_unit || "pcs") + (cases(r, r.available) ? ", " + cases(r, r.available) : ""))),
+      h("span", { class: "nm" }, r.name, r.spoken ? h("small", { lang: "hi-Latn" }, r.spoken) : null),
+      h("span", { class: "av" + (neg ? " neg" : "") }, h("b", null, num(r.available)), h("small", null, (r.base_unit || "pcs").toLowerCase() + (cs ? ", " + cs : ""))),
       sub);
   }
 
@@ -661,12 +799,12 @@
     if (!m) return h("div", { class: "moves" }, "Load ho raha hai...");
     if (!m.length) return h("div", { class: "moves" }, "Koi entry nahi");
     var rows = m.slice().sort(function (a, b) { return String(b.at || "").localeCompare(String(a.at || "")); }).slice(0, 10);
-    return h("div", { class: "moves" }, h("b", null, "Pichhli entries"), h("table", null, h("tbody", null, rows.map(function (x) {
+    return h("div", { class: "moves" }, h("b", null, "Pichhli entries, nayi upar"), h("table", null, h("tbody", null, rows.map(function (x) {
       var plus = x.qty_base > 0;
       return h("tr", null,
         h("td", null, MOVE[x.kind] || x.kind),
         h("td", { class: "num " + (plus ? "plus" : "minus") }, (plus ? "+" : "") + num(x.qty_base)),
-        h("td", { class: "muted" }, [x.ref_type && x.ref_id ? x.ref_type + " " + x.ref_id : "", x.actor || ""].filter(Boolean).join(", ")),
+        h("td", { class: "muted" }, x.actor || ""),
         h("td", { class: "muted" }, time(x.at)));
     }))));
   }
@@ -695,20 +833,20 @@
   function renderTally() {
     var box = clear($("vouchers"));
     var list = Array.from(S.vouchers.values()).sort(byNewest);
-    if (!list.length) { box.appendChild(h("div", { class: "vch muted" }, "Abhi koi voucher nahi. Pehla bill banne par yahan dikhega.")); return; }
+    if (!list.length) { box.appendChild(h("p", { class: "vch muted" }, "Abhi koi voucher nahi. Pehla bill banne par yahan dikhega.")); return; }
     list.forEach(function (v) {
       var show = openXml.has(v.id);
       var kind = /purch/i.test(v.kind || "") ? "Purchase" : /sale/i.test(v.kind || "") ? "Sales" : (v.kind || "Voucher");
       box.appendChild(h("div", { class: "vch" },
         h("div", { class: "r1" },
-          h("span", { class: "kind" }, kind),
-          h("span", { class: "no" }, v.voucher_no || v.remote_id || "-"),
-          tallyTag(v.status),
+          h("span", { class: "kind" }, kind + " voucher"),
+          h("span", { class: "no" }, "No. " + (v.voucher_no || v.remote_id || "-")),
           h("span", { class: "when" }, time(v.created_at))),
-        v.xml ? h("button", { class: "xbtn", type: "button", "aria-expanded": show ? "true" : "false", onclick: function () {
-          if (openXml.has(v.id)) openXml.delete(v.id); else openXml.add(v.id);
-          renderTally();
-        } }, show ? "XML chhupao" : "XML dekho") : null,
+        h("div", { class: "r2" }, tallyTag(v.status),
+          v.xml ? h("button", { class: "xbtn", type: "button", "aria-expanded": show ? "true" : "false", onclick: function () {
+            if (openXml.has(v.id)) openXml.delete(v.id); else openXml.add(v.id);
+            renderTally();
+          } }, show ? "XML chhupao" : "XML dekho") : null),
         show ? h("pre", { class: "xml" }, v.xml) : null,
         show && v.response ? h("pre", { class: "xml" }, "Tally ka jawab:\n" + v.response) : null));
     });
@@ -719,24 +857,25 @@
     $("tallySwitch").checked = on;
     $("tallySwitchLabel").textContent = on ? "Tally chalu" : "Tally band";
     var up = S.health.tally ? S.health.tally === "up" : on;
-    $("tallyState").textContent = up ? "Jud gaya (connected)" : "Band hai, bill queue mein rukenge";
+    $("tallyState").textContent = up ? "Mock Tally se juda hai. Har bill aur maal aane ka voucher yahan banta hai." : "Tally band hai. Naye bill ruke rahenge, chalu karte hi chale jayenge.";
   }
 
   // ---------------------------------------------------------------- health
   function renderHealth() {
     var hl = S.health || {};
     var box = clear($("health"));
-    function pill(label, val, okv) {
-      var cls = val === okv || val === "ready" || val === "up" ? "ok" : val === "loading" ? "warn" : val ? "bad" : "";
-      var word = { ready: "taiyaar", loading: "load ho raha", off: "band", up: "chalu", down: "band" }[val] || val || "?";
-      box.appendChild(h("span", { class: "pill " + cls, title: label + ": " + (val || "unknown") }, h("i"), label + " " + word));
+    function item(label, val, title) {
+      var cls = val === "ready" || val === "up" ? "ok" : val === "loading" ? "warn" : val ? "bad" : "";
+      var word = { ready: "", loading: " load ho raha", off: " band", up: "", down: " band" }[val];
+      if (word === undefined) word = val ? " " + val : " ?";
+      box.appendChild(h("li", { class: cls, title: title + ": " + ({ ready: "taiyaar", up: "chalu", loading: "load ho raha", off: "band", down: "band" }[val] || "pata nahi") }, h("i"), label + word));
     }
-    pill("Sunna (STT)", hl.stt, "ready");
-    pill("Bolna (TTS)", hl.tts, "ready");
-    pill("OCR", hl.ocr, "ready");
-    pill("Tally", hl.tally, "up");
-    if (!wsOpen && !MOCK) box.appendChild(h("span", { class: "pill bad" }, h("i"), "Live band, jod rahe hain"));
-    if (MOCK) box.appendChild(h("span", { class: "pill warn" }, h("i"), "Mock data"));
+    item("Sunna", hl.stt, "Awaaz se text");
+    item("Bolna", hl.tts, "Hindi awaaz");
+    item("Bill padhna", hl.ocr, "Bill ki photo padhna");
+    item("Tally", hl.tally, "Tally");
+    if (!wsOpen && !MOCK) box.appendChild(h("li", { class: "bad" }, h("i"), "Live band, jod rahe hain"));
+    if (MOCK) box.appendChild(h("li", { class: "warn" }, h("i"), "Mock data"));
     renderTallyMode();
   }
 
@@ -785,7 +924,7 @@
       }
       case "health": S.health = data || {}; renderHealth(); break;
       case "timing": onTiming(data); break;
-      case "reset": location.reload(); break;
+      case "reset": taps.clear(); location.reload(); break;
       default: break;
     }
   }
@@ -796,24 +935,29 @@
     var ps = $("partySel"), ss = $("staffSel");
     clear(ps); clear(ss);
     (b.parties || []).forEach(function (p) { ps.appendChild(h("option", { value: p.id }, p.display)); });
-    (b.staff || []).forEach(function (s) { ss.appendChild(h("option", { value: s.phone }, s.name + (s.role === "owner" ? " (malik)" : s.role ? " (" + s.role + ")" : ""))); });
+    (b.staff || []).forEach(function (s) {
+      var tag = s.role === "owner" ? "malik" : s.role === "staff" ? "" : s.role;
+      ss.appendChild(h("option", { value: s.phone }, s.name + (tag && s.name.indexOf(tag) < 0 ? " (" + tag + ")" : "")));
+    });
     var gupta = (b.parties || []).find(function (p) { return /gupta/i.test(p.display || p.id); }) || (b.parties || [])[0];
     var owner = (b.staff || []).find(function (s) { return s.role === "owner"; }) || (b.staff || [])[0];
     if (gupta) { ps.value = gupta.id; S.sender.order = gupta.id; }
     if (owner) { ss.value = owner.phone; S.sender.owner = owner.phone; }
-    updateSayParty();
-    ps.addEventListener("change", function () { S.sender.order = ps.value; updateSayParty(); loadMessages("order"); });
+    ps.addEventListener("change", function () { S.sender.order = ps.value; loadMessages("order"); });
     ss.addEventListener("change", function () { S.sender.owner = ss.value; loadMessages("owner"); });
   }
-  function updateSayParty() {
-    var p = (S.boot.parties || []).find(function (x) { return x.id === S.sender.order; });
-    $("sayParty").textContent = p ? "Party: " + p.display : "";
+  var BILLNAME = { nestle: "Nestle", parle: "Parle", hul: "HUL", cocacola: "Coca-Cola" };
+  function billName(b) {
+    var k = String(b.id || "").replace(/^bill\d*_/, "");
+    return BILLNAME[k] || (b.label || k).replace(/^bill\d*\s*/, "").replace(/^\w/, function (c) { return c.toUpperCase(); });
   }
 
   function sampleChip(line, n) {
-    return h("button", { class: "chip", type: "button", title: n.text || n.label, onclick: function () {
-      send(line, { kind: n.audio_url ? "audio" : "text", sample_id: n.id, text: n.audio_url ? undefined : n.text });
-    } }, h("span", { html: ICON.wave }), n.label || n.text);
+    var label = n.label || n.text;
+    return h("button", { class: "sample", type: "button", "data-sample": n.id, title: n.text || label,
+      "aria-label": "Sample awaaz bhejiye: " + label, onclick: function () {
+        send(line, { kind: n.audio_url ? "audio" : "text", sample_id: n.id, text: n.audio_url ? undefined : n.text });
+      } }, h("span", { html: ICON.wave }), h("span", { class: "lbl" }, label), h("span", { class: "go", "aria-hidden": "true" }, "Bhejiye"));
   }
 
   function fillSamples() {
@@ -822,17 +966,78 @@
     ["order", "owner"].forEach(function (line) {
       var box = clear($("chips-" + line));
       notes.filter(function (n) { return (n.line || "order") === line; }).forEach(function (n) { box.appendChild(sampleChip(line, n)); });
-      if (!box.children.length) box.appendChild(h("span", { class: "muted small" }, "Koi sample nahi"));
+      if (!box.children.length) box.appendChild(h("p", { class: "none" }, "Koi sample nahi"));
     });
-    var say = clear($("sayChips"));
-    notes.filter(function (n) { return (n.line || "order") === "order"; }).slice(0, 3).forEach(function (n) { say.appendChild(sampleChip("order", n)); });
     var bb = clear($("bills-owner"));
     bills.forEach(function (b) {
-      bb.appendChild(h("button", { class: "billthumb", type: "button", title: b.label, onclick: function () {
-        send("owner", { kind: "image", sample_id: b.id, text: b.label });
-      } }, h("img", { src: b.image_url, alt: "", loading: "lazy" }), b.label));
+      var name = billName(b);
+      bb.appendChild(h("button", { class: "billthumb", type: "button", "data-bill": b.id, title: name + " ka bill bhejiye",
+        "aria-label": name + " supplier ka sample bill bhejiye", onclick: function () {
+          send("owner", { kind: "image", sample_id: b.id, text: b.label });
+        } }, h("img", { src: b.image_url, alt: "", loading: "lazy" }), name));
     });
-    if (!bills.length) bb.appendChild(h("span", { class: "muted small" }, "Koi sample bill nahi"));
+    if (!bills.length) bb.appendChild(h("p", { class: "none" }, "Koi sample bill nahi"));
+  }
+
+  // One line that always says what to do next, worked out from what is on screen.
+  function renderGuide() {
+    if (!S.boot) return;
+    document.querySelectorAll(".next").forEach(function (e) { e.classList.remove("next"); });
+    var g = $("guideText");
+    var om = S.msgs.order, wm = S.msgs.owner;
+    var oLast = om[om.length - 1], wLast = wm[wm.length - 1];
+    var oLive = $("chat-order").querySelector(".mbtns.live");
+    var wLive = $("chat-owner").querySelector(".mbtns.live");
+    var busy = $("chat-order").querySelector(".typing") || $("chat-owner").querySelector(".typing");
+    var orders = Array.from(S.orders.values());
+    var held = orders.filter(function (o) { return o.state === "needs_attention"; });
+    var openP = Array.from(S.purchases.values()).filter(function (p) { return p.state === "reviewing" || p.state === "draft"; });
+    function mark(el) { if (el) el.classList.add("next"); }
+    function q(t) { return h("q", null, t); }
+    clear(g);
+
+    if (busy && !oLive && !wLive) { add(g, "Jawab aa raha hai, ek pal."); return; }
+    if (oLive) {
+      mark(oLive);
+      var first = oLive.querySelector("button");
+      add(g, ["Order line par dukaan ne poocha hai. ", first ? q(first.textContent) : "Jawab", " dabaiye, ya mic par jawab boliye."]);
+      return;
+    }
+    if (wLive) {
+      mark(wLive);
+      add(g, "Owner line par sawaal hai. Sahi jawab ka button dabaiye.");
+      return;
+    }
+    if (!om.some(function (m) { return m.direction === "in"; })) {
+      var n1 = $("chips-order").querySelector(".sample");
+      mark(n1);
+      if (MIC_OK) add(g, ["Order line: mic dabaa ke boliye ", q("Bhaiya, Maggi teen packet aur Parle-G das wala do peti bhej do"), ", ya pehla sample tap kariye."]);
+      else add(g, ["Order line par pehla sample tap kariye: ", q(n1 ? n1.querySelector(".lbl").textContent : "Maggi 3 packet"), "."]);
+      return;
+    }
+    if (held.length) {
+      add(g, [held[0].party ? held[0].party.display : "Ek dukaan", " ka order malik ke paas ruka hai. Order desk par ", q("Bill banao"), " dabaiye."]);
+      return;
+    }
+    if (openP.length) {
+      add(g, ["Maal aaya ki jaanch baaki hai. Dekh ke ", q("Stock mein chadhao"), " dabaiye."]);
+      return;
+    }
+    if (!wm.some(function (m) { return m.direction === "in"; })) {
+      mark($("chips-owner").querySelector(".sample"));
+      add(g, "Owner line: maal aaya bataiye, ya pehla sample tap kariye.");
+      return;
+    }
+    if (!wm.some(function (m) { return m.direction === "in" && m.kind === "image"; })) {
+      mark($("bills-owner").querySelector('[data-bill="bill3_hul"]') || $("bills-owner").querySelector(".billthumb"));
+      add(g, "Supplier bill ki photo bhejiye. Neeche koi bill tap kariye, bot padh ke stock mein chadhane ko poochhega.");
+      return;
+    }
+    if (oLast && oLast.direction === "out" && wLast && wLast.direction === "out") {
+      add(g, "Sab ho gaya. Koi aur sample bhejiye, ya owner line par poochiye ki kya khatam ho raha hai.");
+      return;
+    }
+    add(g, "Koi bhi sample bhejiye, ya mic dabaa ke boliye.");
   }
 
   function refreshAll() {
@@ -860,7 +1065,6 @@
     if (!MIC_OK) {
       document.querySelectorAll("[data-mic]").forEach(function (b) { b.hidden = true; });
       document.querySelectorAll("[data-nomic]").forEach(function (p) { p.hidden = false; });
-      $("sayHow").hidden = true;
     }
     document.querySelectorAll(".composer form").forEach(function (f) {
       f.addEventListener("submit", function (e) {
@@ -889,7 +1093,7 @@
     });
     $("resetBtn").addEventListener("click", function () {
       if (!confirm("Demo reset karein? Saare order, purchase aur stock shuru jaisa ho jayega.")) return;
-      api("/api/demo/reset", { method: "POST" }).then(function () { location.reload(); }).catch(fail("Reset nahi hua"));
+      api("/api/demo/reset", { method: "POST" }).then(function () { taps.clear(); location.reload(); }).catch(fail("Reset nahi hua"));
     });
   }
 
