@@ -14,7 +14,12 @@ fixture `edge_world`. The invariants are the owner's promise in code:
   - every voucher in the outbox would pass Tally's checks (balanced to the
     paisa, known ledgers, items and units), and Tally never holds two
     vouchers for one REMOTEID;
-  - party balances moved by exactly the billed totals.
+  - party balances moved by exactly the billed totals, minus confirmed
+    payments, minus approved return credits;
+  - payments, returns (credit notes), free scheme lines and purchase
+    orders: changed only after their own yes (by the owner or the desk for
+    money), each with exactly one outbox row and one Tally voucher once
+    delivered; a return never exceeds what that bill sold.
 """
 import asyncio
 import xml.etree.ElementTree as ET
@@ -182,10 +187,119 @@ def check_invariants():
         assert voucher_balance(v["xml"]) == 0, v["remote_id"]
     rids = [r["remote_id"] for r in mocktally.STATE["vouchers"]]
     assert len(rids) == len(set(rids)), rids
-    # balances moved by exactly what was billed
+    check_money_and_ops()
+    # balances: billed totals, minus confirmed payments, minus approved
+    # return credits; nothing else ever moves a khata
     for pid, seed in SEED_OUTSTANDING.items():
         billed = db.one("SELECT COALESCE(SUM(total), 0) AS n FROM orders WHERE "
                         "party_id = ? AND state = 'billed' AND ref NOT LIKE "
                         "'OC-SEED%'", pid)["n"]
+        paid = db.one("SELECT COALESCE(SUM(amount), 0) AS n FROM payment WHERE "
+                      "party_id = ? AND state = 'confirmed'", pid)["n"]
+        credit = db.one("SELECT COALESCE(SUM(credit_total), 0) AS n FROM return_req "
+                        "WHERE party_id = ? AND state = 'approved'", pid)["n"]
         got = db.one("SELECT outstanding FROM party WHERE id = ?", pid)["outstanding"]
-        assert abs(got - (seed + billed)) < 0.005, (pid, got, seed, billed)
+        assert abs(got - (seed + billed - paid - credit)) < 0.005, \
+            (pid, got, seed, billed, paid, credit)
+
+
+def deciders() -> set:
+    """Who may say the yes that moves money: owner phones and the desk."""
+    return {r["phone"] for r in db.q("SELECT phone FROM staff WHERE role = "
+                                     "'owner'")} | {"desk"}
+
+
+def outbox_rows(kind: str, ref_id: int) -> list:
+    return db.q("SELECT * FROM tally_outbox WHERE kind = ? AND ref_id = ?", kind, ref_id)
+
+
+def check_money_and_ops():
+    """Payments, returns and credit notes, free scheme lines and POs: each
+    changed only after its own yes, with exactly one outbox row and (once
+    delivered) exactly one Tally voucher."""
+    ok_by = deciders()
+    # payments: only a confirmed one has a receipt; it was the owner's yes
+    for pay in db.q("SELECT * FROM payment"):
+        rows = outbox_rows("receipt", pay["id"])
+        if pay["state"] != "confirmed":
+            assert not rows and not pay["receipt_no"], pay
+            continue
+        assert pay["decided_by"] in ok_by and pay["decided_at"], pay
+        assert (pay["amount"] or 0) > 0 and pay["receipt_no"], pay
+        assert len(rows) == 1, (pay, rows)
+        assert rows[0]["remote_id"].startswith("OC-RCPT-") and \
+            rows[0]["remote_id"].endswith(f"-{pay['id']:04d}"), rows[0]
+        assert abs(_party_amount(rows[0]["xml"]) - pay["amount"]) < 0.005, pay
+    # returns: only an approved one moved stock (or the damaged bucket),
+    # cut the khata and has a credit note; never more than was billed
+    cat = catalog.by_id()
+    back = defaultdict(float)
+    for r in db.q("SELECT * FROM return_req"):
+        moves = db.q("SELECT * FROM stock_move WHERE ref_type = 'return' AND "
+                     "ref_id = ?", r["id"])
+        dmg = db.q("SELECT * FROM damaged_move WHERE ref_type = 'return' AND "
+                   "ref_id = ?", r["id"])
+        rows = outbox_rows("credit_note", r["id"])
+        if r["state"] != "approved":
+            assert not moves and not dmg and not rows, r
+            continue
+        assert r["decided_by"] in ok_by and r["decided_at"], r
+        if r["bucket"] == "stock":
+            assert len(moves) == 1 and not dmg, (r, moves, dmg)
+            assert moves[0]["kind"] == "return"
+            assert abs(moves[0]["qty_base"] - r["base_qty"]) < 1e-9, r
+        else:
+            assert r["bucket"] == "damaged" and len(dmg) == 1 and not moves, r
+            assert abs(dmg[0]["qty_base"] - r["base_qty"]) < 1e-9, r
+        assert len(rows) == 1 and rows[0]["remote_id"] == f"OC-CN-{r['ref']}", (r, rows)
+        assert abs(r["amount"] - round(r["base_qty"] * r["rate"], 2)) < 0.005, r
+        t = xml.totals([{"amount": r["amount"], "gst_rate": r["gst_rate"] or 0}])
+        assert abs(r["credit_total"] - t["grand"]) < 0.005, r
+        assert abs(_party_amount(rows[0]["xml"]) - r["credit_total"]) < 0.005, r
+        o = db.one("SELECT party_id, bill_no, state FROM orders WHERE id = ?", r["order_id"])
+        assert o and o["party_id"] == r["party_id"] and o["state"] == "billed", (r, o)
+        assert o["bill_no"] == r["bill_no"], (r, o)
+        assert r["item_id"] in cat
+        back[(r["order_id"], r["item_id"])] += r["base_qty"]
+    for (oid, iid), q in back.items():
+        sold = db.one("SELECT COALESCE(SUM(base_qty), 0) AS n FROM order_line WHERE "
+                      "order_id = ? AND item_id = ? AND status = 'ok'", oid, iid)["n"]
+        assert q <= sold + 1e-9, (oid, iid, q, sold)
+    n_ret = db.one("SELECT COUNT(*) AS n FROM stock_move WHERE kind = 'return'")["n"]
+    n_ok = db.one("SELECT COUNT(*) AS n FROM return_req WHERE state = 'approved' "
+                  "AND bucket = 'stock'")["n"]
+    assert n_ret == n_ok, (n_ret, n_ok)
+    # free scheme goods: rate 0, amount 0, and billed like any line
+    for sl in db.q("SELECT * FROM scheme_line WHERE line_id IS NOT NULL"):
+        l = db.one("SELECT * FROM order_line WHERE id = ?", sl["line_id"])
+        assert l and (l["rate"] or 0) == 0 and (l["amount"] or 0) == 0, (sl, l)
+    # purchase orders: sent only after a yes, then exactly one voucher
+    for po in db.q("SELECT * FROM po"):
+        rows = outbox_rows("po", po["id"])
+        if po["state"] in ("draft", "cancelled"):
+            assert not rows and not po["sent_at"], po
+            continue
+        assert po["state"] in ("open", "partial", "closed") and po["sent_at"], po
+        assert len(rows) == 1 and rows[0]["remote_id"] == f"OC-PO-{po['ref']}", (po, rows)
+    # the outbox: one row per REMOTEID; each delivered row is in Tally once,
+    # and Tally holds nothing the outbox does not
+    rids = [r["remote_id"] for r in db.q("SELECT remote_id FROM tally_outbox")]
+    assert len(rids) == len(set(rids)), rids
+    in_tally = [v["remote_id"] for v in mocktally.STATE["vouchers"]]
+    for r in db.q("SELECT * FROM tally_outbox WHERE status = 'posted'"):
+        assert in_tally.count(r["remote_id"]) == 1, r["remote_id"]
+    assert set(in_tally) <= set(rids), set(in_tally) - set(rids)
+
+
+def _party_amount(xml_text: str) -> float:
+    """What a voucher puts on the party's ledger (receipt or credit note)."""
+    v = ET.fromstring(xml_text).find(".//VOUCHER")
+    party = v.findtext("PARTYLEDGERNAME")
+    for le in v.findall("LEDGERENTRIES.LIST"):
+        if le.findtext("ISPARTYLEDGER") == "Yes" or (
+                party and le.findtext("LEDGERNAME") == party):
+            return abs(float(le.findtext("AMOUNT")))
+    for le in v.findall("LEDGERENTRIES.LIST"):
+        if le.findtext("LEDGERNAME") not in ("Cash", "Bank Account"):
+            return abs(float(le.findtext("AMOUNT")))
+    raise AssertionError("no party ledger")

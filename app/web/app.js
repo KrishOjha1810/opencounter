@@ -874,7 +874,9 @@
     if (!list.length) { box.appendChild(h("p", { class: "vch muted" }, "Abhi koi voucher nahi. Pehla bill banne par yahan dikhega.")); return; }
     list.forEach(function (v) {
       var show = openXml.has(v.id);
-      var kind = /purch/i.test(v.kind || "") ? "Purchase" : /sale/i.test(v.kind || "") ? "Sales" : (v.kind || "Voucher");
+      // "Purchase Order" is not a purchase: no stock came in, so keep its own name
+      var kind = /order/i.test(v.kind || "") ? v.kind : /purch/i.test(v.kind || "") ? "Purchase" :
+        /sale/i.test(v.kind || "") ? "Sales" : (v.kind || "Voucher");
       box.appendChild(h("div", { class: "vch" },
         h("div", { class: "r1" },
           h("span", { class: "kind" }, kind + " voucher"),

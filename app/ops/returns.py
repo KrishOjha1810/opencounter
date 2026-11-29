@@ -64,7 +64,8 @@ def bought(pid: str, item_id: str | None = None, family: str | None = None) -> l
     if item_id:
         sql += " AND l.item_id = ?"
         args.append(item_id)
-    rows = db.q(sql + " ORDER BY o.billed_at DESC, o.id DESC", *args)
+    # the paid line before a free scheme line of the same item on one bill
+    rows = db.q(sql + " ORDER BY o.billed_at DESC, o.id DESC, (l.rate = 0), l.id", *args)
     cat = catalog.by_id()
     out = []
     for r in rows:
@@ -204,7 +205,9 @@ def advance(r: dict, text: str, pl: dict | None = None) -> list:
             return _refuse(r, ro.split(". Kitna")[0] + ".", "इससे ज़्यादा वापस नहीं हो सकता।")
         return [_ask(r, ro, "बिल में इससे कम था, इससे ज़्यादा वापस नहीं हो सकता। कितना वापस?")]
     r["unit"], r["base_qty"] = unit, base
-    r["amount"] = round(base * (r["rate"] or it["rate"]), 2)
+    # free scheme goods were billed at rate 0: they come back at rate 0
+    rate = r["rate"] if r.get("rate") is not None else it["rate"]
+    r["amount"] = round(base * rate, 2)
     r["credit_total"] = totals([{"amount": r["amount"], "gst_rate": r["gst_rate"] or 0}])["grand"]
     r["state"], r["need"], r["options"] = "requested", None, None
     save(r)
@@ -244,8 +247,8 @@ def filed(r: dict) -> list:
     p = db.one("SELECT * FROM party WHERE id = ?", r["party_id"])
     owner = owner_phone()
     default = "damaged" if r["kind"] == "damaged" else "stock"
-    if owner:
-        state.ask(owner, "return", return_id=r["id"], bucket=default)
+    # another open question of the owner: buttons only (state.notify)
+    sole = state.notify(owner, "return", return_id=r["id"], bucket=default)
     where = "kharab maal mein (bikega nahi)" if default == "damaged" else "stock mein"
     return [
         Reply(f"Theek hai: {it['spoken']} {q_ro} {what}, bill {r['bill_no']}. Malik ko bata "
@@ -255,7 +258,8 @@ def filed(r: dict) -> list:
         Reply(f"Wapsi ki arzi {r['ref']}: {p['display']}, {it['spoken']} {q_ro} {what} "
               f"(bill {r['bill_no']}), Rs {say.rupees(r['credit_total'])}. Haan par: maal "
               f"{where}, khate se Rs {say.rupees(r['credit_total'])} kam, Tally mein credit "
-              "note. Wapas lein?",
+              "note. Wapas lein?" + ("" if sole or not owner else
+                                     " (Pichhle sawaal ke liye uska button dabaiye.)"),
               f"{say.party_hi(p['id'], p['spoken'])} ने {say.item_hi(it['id'])} {q_hi} वापस "
               f"करने को कहा है, {say.num_hi(r['credit_total'])} रुपये। वापस लें?",
               [{"id": f"rok:{r['id']}:stock", "label": "Haan, stock mein"},
@@ -382,7 +386,8 @@ async def approve(rid: int, bucket: str, actor: str) -> list:
     x = xml.credit_note(data.COMPANY["tally_company"], datetime.now().strftime("%Y%m%d"), cn,
                         remote, p["tally_name"], str(r["bill_no"]),
                         [{"item_name": it["tally_name"], "unit_tally": it["base_unit"],
-                          "base_qty": r["base_qty"], "rate": r["rate"] or it["rate"],
+                          "base_qty": r["base_qty"],
+                          "rate": r["rate"] if r["rate"] is not None else it["rate"],
                           "amount": r["amount"], "gst_rate": r["gst_rate"] or 0}],
                         f"{'Damaged' if r['kind'] == 'damaged' else 'Return'} {r['ref']} "
                         f"against bill {r['bill_no']}")

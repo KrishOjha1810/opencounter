@@ -469,9 +469,22 @@ async def _handle(phone, text, button, image) -> list:
         kind = asked.get("kind")
         if it_ == "approve" or kind == "bill":
             oid = asked.get("order_id") if kind == "bill" else None
+            # "Gupta ka order bana do": only Gupta's order, never another shop's
+            from .udhaar import find_parties
+            named = [x["id"] for x in find_parties(text)]
+            if oid is not None and named:
+                o_ = db.one("SELECT party_id FROM orders WHERE id = ?", oid)
+                if not o_ or o_["party_id"] not in named:
+                    oid = None
             if oid is None:
-                att = db.q("SELECT id FROM orders WHERE state = 'needs_attention' "
-                           "ORDER BY id DESC LIMIT 4")
+                att = db.q("SELECT id, party_id FROM orders WHERE state = "
+                           "'needs_attention' ORDER BY id DESC LIMIT 4")
+                if named:
+                    att = [a for a in att if a["party_id"] in named]
+                    if not att:
+                        p_ = db.one("SELECT display FROM party WHERE id = ?", named[0])
+                        return [Reply(f"{p_['display']} ka koi order ruka hua nahi hai.",
+                                      "उनका कोई ऑर्डर रुका हुआ नहीं है।")]
                 if len(att) > 1:
                     return _which_order(att)       # never guess which bill
                 oid = att[0]["id"] if att else None

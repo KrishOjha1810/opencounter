@@ -43,6 +43,8 @@ GENERIC = {"kirana", "store", "stores", "general", "provision", "ji", "shop",
            "traders", "and", "the", "bhandar", "mart"}
 YES_GOT = re.compile(r"\b(mil gaya|mil gaye|mil gayi|mila hai|mile hai|aa gaya|"
                      r"aa gaye|haan mila|haan mile)\b")
+# "order bana do", "bill bana do": about something else, never a yes to money
+OTHER_THING = re.compile(r"\b(order|ordar|bill|bil|po|maal|wapsi|wapas)\b")
 NO_GOT = re.compile(r"\b(nahi mila|nahi mile|nahi aaya|nahi aaye|nahi aayi)\b")
 
 
@@ -296,10 +298,14 @@ def notify_owner(pay_id: int) -> Reply:
         ro += " Mil gaya?"
         hi += " मिल गया?"
     own = owner_phone()
-    if state.last(own).get("kind") in ("pay", "pay_amount"):
-        # a bare "haan" now could mean either payment: buttons only from here
-        state.done(own)
-        ro += " (Pichhle payment ke liye uska button dabaiye.)"
+    if state.last(own):
+        # a bare "haan" now could mean either one (an older payment, a
+        # return, a held order, a PO): buttons only from here
+        kind = state.last(own).get("kind")
+        state.notify(own)
+        ro += (" (Pichhle payment ke liye uska button dabaiye.)"
+               if kind in ("pay", "pay_amount") else
+               " (Pichhle sawaal ke liye uska button dabaiye.)")
     return Reply(ro, hi, owner_buttons(pay), line="owner", to=own, alert=True)
 
 
@@ -373,6 +379,8 @@ def retailer(pid: str, text: str, button: str | None = None,
                           "पेमेंट सिर्फ मालिक कन्फ़र्म कर सकते हैं।", to=pid)]
         if kind == "udup":
             pay_id, _, which = rest.partition(":")
+            if not pay_id.isdigit():
+                return [Reply("Yeh purana sawaal tha.", "यह पुराना सवाल था।", to=p["id"])]
             return _dup_answer(p, int(pay_id), which)
         return None
     text = (text or "").strip()
@@ -408,6 +416,36 @@ def retailer(pid: str, text: str, button: str | None = None,
     if money.is_balance_q(text) and (not open_order or money.clear_balance_q(text)):
         return [balance_reply(p)]
     return None
+
+
+CLAUSE_RX = re.compile(r"[,;।]+|\s+(?:aur|and|phir|fir)\s+", re.I)
+
+
+def split_claim(pid: str, text: str, button=None) -> tuple:
+    """'Surf 1 peti wapas, aur 500 bhej diye', 'Maggi 2 peti bhejo aur 500
+    UPI kar diya', 'haan, aur 500 bhej diye': two things in one message.
+    The payment clause becomes a claim (replies); the rest goes on as
+    before. ([], text) when the message is not such a mix."""
+    if button or not text or not party(pid):
+        return [], text
+    parts = [c.strip() for c in CLAUSE_RX.split(text) if c and c.strip()]
+    if len(parts) < 2:
+        return [], text
+    # only with an amount said: "paise kal de diye the" next to an order stays
+    # with the order (asking "kitne?" mid-order would muddle its question)
+    paid = [c for c in parts if money.is_claim(c) and not names_item(c)
+            and money.parse_amount(c)]
+    rest = [c for c in parts if c not in paid]
+    if len(paid) != 1 or not rest:
+        return [], text
+    rest_text = ", ".join(rest)
+    from ..nlu import enquiry as nlu_enq
+    from ..ops import words as ops_words
+    if not (names_item(rest_text) or ops_words.wants_return(rest_text) or
+            intent.is_yes(rest_text) or nlu_enq.has_enquiry(rest_text) or
+            ops_words.wants_eta(rest_text)):
+        return [], text                    # "500 bhej diye, Gupta ji": one claim
+    return claim(party(pid), paid[0]), rest_text
 
 
 # ---------- the owner's decision ----------
@@ -720,6 +758,8 @@ async def owner(phone: str, text: str = "", button: str | None = None) -> list |
             return [Reply("Paise ka faisla sirf malik kar sakte hain.",
                           "पैसे का फ़ैसला सिर्फ मालिक कर सकते हैं।", line="owner")]
         parts = rest.split(":")
+        if kind in ("pay_ok", "pay_no", "pay_alt") and not parts[0].isdigit():
+            return [Reply("Yeh purana sawaal hai.", "यह पुराना सवाल है।", line="owner")]
         if kind == "pay_ok":
             paise = int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else None
             return await confirm(int(parts[0]), phone, paise)
@@ -763,7 +803,7 @@ async def owner(phone: str, text: str = "", button: str | None = None) -> list |
             return [Reply("Amount samajh nahi aaya. Sirf rakam boliye, jaise 'do hazaar'.",
                           "रकम समझ नहीं आई। सिर्फ रकम बोलिए।", line="owner")]
     if k == "pay":
-        if _yes(text) and not money.amounts(text):
+        if _yes(text) and not money.amounts(text) and not OTHER_THING.search(norm(text)):
             if not is_owner(phone):
                 return [Reply("Paise ka faisla sirf malik kar sakte hain.",
                               "पैसे का फ़ैसला सिर्फ मालिक कर सकते हैं।", line="owner")]

@@ -185,7 +185,10 @@ def init(reset: bool = False):
         for t in ["item", "party", "supplier", "staff", "alias",
                   "supplier_alias", "message", "orders", "order_line",
                   "stock_move", "reservation", "purchase", "purchase_line",
-                  "alert", "tally_outbox", "event", "counter"]:
+                  "alert", "tally_outbox", "event", "counter",
+                  # WhatsApp seen ids, contacts and unknown senders (made
+                  # again on first use by channels/whatsapp._ensure)
+                  "wa_seen", "wa_contact", "wa_unknown"]:
             c.execute(f"DROP TABLE IF EXISTS {t}")
         for t in UDHAAR_TABLES:
             c.execute(f"DROP TABLE IF EXISTS {t}")

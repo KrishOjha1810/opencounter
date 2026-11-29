@@ -15,3 +15,21 @@ def last(phone: str) -> dict:
 
 def done(phone: str):
     ASKED.pop(phone, None)
+
+
+def notify(phone: str | None, kind: str | None = None, **kw) -> bool:
+    """A notification the person did not ask for (a payment claim, a return
+    request, a held order). If another question of his is still open, a
+    bare "haan" could now mean either one: both need their buttons, so the
+    open question is forgotten and this one does not take a bare yes.
+    Otherwise this becomes the last question (when kind is given).
+    Returns True when a bare yes now answers this notification."""
+    if not phone:
+        return False
+    if ASKED.get(phone):
+        ASKED.pop(phone, None)
+        return False
+    if kind:
+        ask(phone, kind, **kw)
+        return True
+    return False

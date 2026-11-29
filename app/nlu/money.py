@@ -76,10 +76,16 @@ REMIND_RX = re.compile(
     r"|\b(sabko|sab ko|sabhi ko|sab)\b.*\b(yaad|yad|reminder|remind|takaza|tagada)\b")
 
 
+NUM_WORD = (r"\d+|ek|do|teen|tin|chaar|char|paanch|panch|pach|chhah|chhe|che|saat|sat|"
+            r"aath|ath|nau|das|dedh|dhai|saadhe|sade|paune")
+
+
 def _toks(text: str):
     s = norm(text)
     # "2.5k" and "5k": a trailing k is thousand
     s = re.sub(r"\b(\d+(?:\.\d+)?)\s*k\b", r"\1 hazaar", s)
+    # speech often writes "sau" as "so" ("panch so bhej diye" is 500, not 5)
+    s = re.sub(rf"\b({NUM_WORD})\s+(so|sou|saw|sow)\b", r"\1 sau", s)
     return tag(s.split())
 
 
