@@ -30,6 +30,14 @@ Kirana owners restock by sending their wholesaler a WhatsApp voice note: "Bhaiya
 - "Maggi kitni bachi hai?", "kya khatam ho raha hai?", "aaj ka hisaab", "Maggi 12 wala asal mein 4 peti hai" (a count correction), "haan bana do" (bill a held order).
 - **Low-stock voice alert** when a sale takes an item below its reorder point, with how many cases to order.
 
+**Udhaar (credit) and payments**
+- The bill carries a **UPI QR** for exactly its total (`upi://pay?pa=...&am=...&tn=Bill <no>&cu=INR`) and the UPI id in text. The default id is a fake demo id, printed with "(demo)"; set `OC_UPI_VPA` for a real one.
+- Retailer: "mera kitna baaki hai", "hisaab batao": outstanding, how much more he can take on credit, and his last 3 bills and payments, by voice. An order that mentions hisaab is still an order.
+- Retailer: "500 UPI kar diya", "kal 2000 cash diya tha": this is a **claim, never money received**. He hears "malik se confirm karke bata denge"; the owner gets it with "Haan, mil gaya" / "Nahi mila" / "Amount alag hai". No amount said: asked once. Same amount again within 10 minutes: asked "naya ya wahi?", never counted twice. Odd amounts (more than the balance, more than twice the last bill, nothing owed) are flagged to the owner.
+- **Only the owner's explicit yes** reduces the balance and posts a Tally **Receipt** (Cash, or the bank ledger for UPI, bank and cheque; the party credited) through the same idempotent outbox. The retailer then hears "Rs X mil gaye, ab baaki Rs Y" (or "aapka Rs X jama hai" for an advance). A second tap does nothing; staff without the owner role and the retailer himself cannot confirm.
+- Owner: "kisse kitna lena hai", "sabse zyada udhaar kiska", "Gupta ka kitna baaki"; "Gupta ne 3000 cash diye" (read back, then yes); "sabko yaad dila do" (a dry-run list first, sent only after yes, once a day per party, skipping anyone whose WhatsApp 24 hour window is closed).
+- The desk shows outstanding per party and every payment claim waiting for the owner.
+
 ## Screens
 One page: two demo phones (Order line and Owner line), the order desk with each line's confidence, purchases from voice and photos, the live stock book (on hand, reserved, available, low-stock), and the Tally panel with every voucher's XML. Sample voice notes and sample supplier bills are on screen, so it works without a microphone.
 
@@ -39,7 +47,7 @@ One page: two demo phones (Order line and Owner line), the order desk with each 
 - Text to speech: Kokoro, in a separate process, with OpenCounter's own voice (a male blend of two Kokoro Hindi voices, set by `OC_KOKORO_VOICE`); Piper is the fallback. Replies are built twice from the same facts: Roman for the screen, Devanagari for the voice.
 - Understanding the order: deterministic parser (`app/nlu`) for numbers, fractions (dedh, dhai, sawa, paune, saadhe), trade units (peti, ladi, dozen, bora...), price-point words ("10 wala" is an MRP, not a quantity), brand misspellings, and in-message corrections. No language model decides an order.
 - Stock book: append-only moves; available = on hand minus reserved; reorder point = average daily sales x (lead + safety days).
-- Tally: Sales invoice and Purchase XML (new-style envelope) through an outbox that is idempotent by REMOTEID and retries when Tally is off. `mocktally/` imitates TallyPrime and rejects what Tally rejects (unknown party, item, ledger or unit, unbalanced totals, bad formats).
+- Tally: Sales invoice, Purchase and Receipt XML (new-style envelope) through an outbox that is idempotent by REMOTEID and retries when Tally is off. `mocktally/` imitates TallyPrime and rejects what Tally rejects (unknown party, item, ledger or unit, unbalanced totals, bad formats).
 
 Run without Docker: `python3.12 -m venv .venv && .venv/bin/pip install -r requirements.txt && scripts/dev.sh`
 Tests: `.venv/bin/python -m pytest -q`
@@ -55,13 +63,18 @@ Tests: `.venv/bin/python -m pytest -q`
 | `OC_WA_TOKEN`, `OC_WA_PHONE_ID` | unset | real WhatsApp over the Meta Cloud API; off unless both are set |
 | `OC_WA_VERIFY_TOKEN`, `OC_WA_APP_SECRET` | unset | webhook handshake string and signature check |
 | `OC_WA_PARTY_PHONES`, `OC_WA_OWNER_PHONES` | unset | map real phones to parties and to the owner line |
+| `OC_UPI_VPA` | `demo-wholesale@upi` (fake, shown as demo) | UPI id on the bill QR and in reminders |
+| `OC_UPI_NAME` | company name | payee name in the UPI QR |
+| `OC_TALLY_CASH_LEDGER`, `OC_TALLY_BANK_LEDGER` | `Cash`, `Bank Account` | ledgers a Receipt debits (cash, or UPI/bank/cheque) |
+| `OC_REMIND_ABOVE` | `1000` | "sabko yaad dila do" reminds parties owing more than this |
 
 ## Real WhatsApp
 Both lines also run over the official WhatsApp Cloud API: one number, the sender's phone picks the line, and every WhatsApp message and reply also shows live on the dashboard. Step by step setup on Meta's free test number: [docs/WHATSAPP.md](docs/WHATSAPP.md).
 
 ## Honest limits
 - The demo runs in a web simulator by default. Real WhatsApp works on Meta's test number (up to 5 recipient phones); proactive alerts outside the 24 hour window need an approved template, which this build does not have yet.
-- The Tally panel is a mock; the Purchase voucher shape is unverified against a real TallyPrime.
+- The Tally panel is a mock; the Purchase and Receipt voucher shapes are unverified against a real TallyPrime. A Receipt is booked On Account (a spoken payment does not say which bill it settles).
+- Payment reminders outside WhatsApp's 24 hour window need an approved template; this build skips those parties and tells the owner to call them.
 - Sample data: prices, case counts and tax rates are illustrative, not real.
 - The Hindi voice is for non-commercial use only (see THIRD_PARTY.md).
 - Hindi and Hinglish only for now. Accuracy figures are from small sets and say so.

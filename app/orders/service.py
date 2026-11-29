@@ -417,6 +417,9 @@ async def on_message(pid: str, text: str, button: str | None = None,
                       "आपका नंबर हमारे पास नहीं है। मालिक को बता दिया।", to=pid)]
     order = open_order(pid)
     text = (text or "").strip()
+    money_talk = udhaar_hook(pid, text, button, audio, order)
+    if money_talk is not None:
+        return money_talk
     bkind, bid = _button(button)
     if not button and wants_bill(text) and not order:
         last = db.one("SELECT id FROM orders WHERE party_id = ? AND state = "
@@ -540,6 +543,13 @@ async def on_message(pid: str, text: str, button: str | None = None,
                       "माफ़ कीजिए, यह चीज़ हमारे पास नहीं मिलती। कोई और चीज़ बोल दीजिए।",
                       order_id=order["id"], to=pid)]
     return next_step(order)
+
+
+def udhaar_hook(pid: str, text: str, button, audio, order):
+    """Balance questions and payment claims (app/orders/udhaar.py). None
+    when the message is not about money; an order always stays an order."""
+    from . import udhaar
+    return udhaar.retailer(pid, text, button, audio, order)
 
 
 def _button(button: str | None) -> tuple:

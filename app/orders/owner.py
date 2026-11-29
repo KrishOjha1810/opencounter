@@ -394,7 +394,17 @@ async def _bill_and_tell(order_id: int, phone: str) -> list:
     return out
 
 
+async def _udhaar(phone, text, button):
+    """Udhaar list, payments and reminders (app/orders/udhaar.py)."""
+    from . import udhaar
+    return await udhaar.owner(phone, text, button)
+
+
 async def _handle(phone, text, button, image) -> list:
+    if not image:
+        money_talk = await _udhaar(phone, text, button)
+        if money_talk is not None:
+            return money_talk
     if button:
         kind, _, rest = button.partition(":")
         if kind == "bill":

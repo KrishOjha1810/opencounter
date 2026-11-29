@@ -1,7 +1,8 @@
 """Mock TallyPrime: accepts the same XML on port 9000 and rejects what a
 real Tally would reject (unknown company, party, stock item, ledger or unit;
 bad date, quantity or rate format; totals that do not balance; unescaped
-ampersands). Clearly a MOCK: it is not Tally and is not affiliated with
+ampersands). Vouchers: Sales, Sales Order, Purchase and Receipt (a Receipt
+must credit the party and debit Cash or Bank Account by the same amount). Clearly a MOCK: it is not Tally and is not affiliated with
 Tally Solutions.
 """
 import re
@@ -26,7 +27,9 @@ RATES = sorted({i[7] for i in data.ITEMS})
 LEDGERS = PARTIES | {"CGST Output", "SGST Output", "CGST Input", "SGST Input",
                      "Round Off"} | {f"Sales GST {r:g}%" for r in RATES} | {
                          f"Purchase GST {r:g}%" for r in RATES}
-VTYPES = {"Sales", "Sales Order", "Purchase"}
+CASH_BANK = {"Cash", "Bank Account"}       # what a Receipt may debit
+LEDGERS |= CASH_BANK
+VTYPES = {"Sales", "Sales Order", "Purchase", "Receipt"}
 CTRL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
 
 
@@ -61,6 +64,8 @@ def check(v) -> str:
     party = v.findtext("PARTYLEDGERNAME")
     if party not in PARTIES:
         return f"Ledger '{party}' does not exist!"
+    if vtype == "Receipt":
+        return check_receipt(v, party)
     total = 0.0
     for le in v.findall("LEDGERENTRIES.LIST"):
         name = le.findtext("LEDGERNAME")
@@ -88,6 +93,38 @@ def check(v) -> str:
             if a.findtext("LEDGERNAME") not in LEDGERS:
                 return f"Ledger '{a.findtext('LEDGERNAME')}' does not exist!"
         total += amt(ie)
+    if abs(round(total, 2)) >= 0.01:
+        return f"Voucher totals do not match! Diff: {abs(total):.2f}"
+    return ""
+
+
+def check_receipt(v, party: str) -> str:
+    """Receipt: money in. Exactly two ledger lines: the party credited
+    (ISDEEMEDPOSITIVE No, amount above zero) and Cash or a bank ledger
+    debited by the same amount. No stock lines."""
+    if v.findall("ALLINVENTORYENTRIES.LIST"):
+        return "Receipt cannot have stock items!"
+    les = v.findall("LEDGERENTRIES.LIST")
+    if len(les) != 2:
+        return "Receipt needs one party line and one cash or bank line"
+    total, credit, debit = 0.0, None, None
+    for le in les:
+        name = le.findtext("LEDGERNAME")
+        if name not in LEDGERS:
+            return f"Ledger '{name}' does not exist!"
+        deemed = (le.findtext("ISDEEMEDPOSITIVE") or "").strip()
+        a = amt(le)
+        total += a
+        if deemed == "No" and a > 0:
+            credit = (name, a)
+        elif deemed == "Yes" and a < 0:
+            debit = (name, a)
+        else:
+            return f"ISDEEMEDPOSITIVE does not match the sign of '{name}'"
+    if not credit or credit[0] != party:
+        return f"Party '{party}' must be credited in a Receipt"
+    if not debit or debit[0] not in CASH_BANK:
+        return "Receipt must debit Cash or a bank ledger"
     if abs(round(total, 2)) >= 0.01:
         return f"Voucher totals do not match! Diff: {abs(total):.2f}"
     return ""
@@ -135,6 +172,8 @@ async def import_(request: Request):
                       "qty": ie.findtext("ACTUALQTY").strip(),
                       "amount": amt(ie)}
                      for ie in v.findall("ALLINVENTORYENTRIES.LIST")]}
+    if vtype == "Receipt":
+        rec["amount"] = max(amt(le) for le in v.findall("LEDGERENTRIES.LIST"))
     STATE["vouchers"].append(rec)
     if rid:
         STATE["by_remote"][rid] = rec

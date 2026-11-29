@@ -107,7 +107,8 @@ def voucher_json(v: dict) -> dict:
     if v.get("response"):
         r = client.parse(v["response"])
         vno = r.get("voucher_no")
-    return {"id": v["id"], "kind": "Sales" if v["kind"] == "sale" else "Purchase",
+    kind = {"sale": "Sales", "receipt": "Receipt"}.get(v["kind"], "Purchase")
+    return {"id": v["id"], "kind": kind,
             "ref_id": v["ref_id"], "remote_id": v["remote_id"], "status": v["status"],
             "voucher_no": vno, "error": v["last_error"], "xml": v["xml"],
             "response": v["response"], "created_at": v["created_at"]}
@@ -134,8 +135,15 @@ async def push_state(order_ids=(), purchase_ids=(), stock_all=True):
         await send("purchase", purchase_json(pid))
     if stock_all:
         await send("stock", book.rows())
+    await send_udhaar()
     for v in client.vouchers(5)[::-1]:
         await send("tally", voucher_json(v))
+
+
+async def send_udhaar():
+    """Outstanding per party and open payment claims, for the desk."""
+    from .orders import udhaar
+    await send("udhaar", udhaar.snapshot())
 
 
 def store(line, sender, direction, kind, text="", audio=None, image=None,
@@ -227,6 +235,11 @@ async def tally_retry_loop():
                 continue
             for row in db.q("SELECT id FROM tally_outbox WHERE status = 'queued'"):
                 res = await client.deliver(row["id"])
+                if res["kind"] == "receipt":
+                    from . import udhaar_api
+                    udhaar_api.payment_tally(res)
+                    await send_udhaar()
+                    continue
                 tbl = "orders" if res["kind"] == "sale" else "purchase"
                 db.run(f"UPDATE {tbl} SET tally_status = ?, tally_voucher = ?, "
                        "tally_error = ? WHERE id = ?", res["status"],
@@ -523,6 +536,8 @@ async def ws(socket: WebSocket):
 
 # WhatsApp Cloud API webhook (app/channels/whatsapp.py); before the "/" mount.
 app.include_router(whatsapp.router)
+from . import udhaar_api  # noqa: E402  (desk udhaar and payment claims)
+app.include_router(udhaar_api.router)
 
 app.mount("/media/audio", StaticFiles(directory=config.AUDIO_DIR), name="audio")
 app.mount("/media/uploads", StaticFiles(directory=config.UPLOAD_DIR), name="uploads")

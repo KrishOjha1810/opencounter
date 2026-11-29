@@ -76,6 +76,21 @@ CREATE TABLE IF NOT EXISTS event(
 CREATE TABLE IF NOT EXISTS counter(name TEXT PRIMARY KEY, value INTEGER);
 """
 
+# Udhaar and payments (app/orders/udhaar.py). A payment row is a CLAIM until
+# the owner says yes; only state 'confirmed' ever changed party.outstanding.
+UDHAAR_SCHEMA = """
+CREATE TABLE IF NOT EXISTS payment(
+  id INTEGER PRIMARY KEY, party_id TEXT, amount REAL, claimed_amount REAL,
+  mode TEXT, source TEXT, state TEXT, text TEXT, audio TEXT, flags TEXT,
+  created_by TEXT, created_at TEXT, decided_by TEXT, decided_at TEXT,
+  receipt_no INTEGER, outstanding_after REAL, tally_status TEXT,
+  tally_voucher TEXT, tally_error TEXT);
+CREATE TABLE IF NOT EXISTS udhaar_reminder(
+  id INTEGER PRIMARY KEY, batch TEXT, party_id TEXT, amount REAL, day TEXT,
+  state TEXT, created_by TEXT, created_at TEXT, UNIQUE(party_id, day, state));
+"""
+UDHAAR_TABLES = ("payment", "udhaar_reminder")
+
 
 def now() -> str:
     return datetime.now().isoformat(timespec="seconds")
@@ -145,7 +160,10 @@ def init(reset: bool = False):
                   "stock_move", "reservation", "purchase", "purchase_line",
                   "alert", "tally_outbox", "event", "counter"]:
             c.execute(f"DROP TABLE IF EXISTS {t}")
+        for t in UDHAAR_TABLES:
+            c.execute(f"DROP TABLE IF EXISTS {t}")
     c.executescript(SCHEMA)
+    c.executescript(UDHAAR_SCHEMA)
     if not one("SELECT 1 AS x FROM item LIMIT 1"):
         seed()
     from .channels import phones      # real WhatsApp numbers from the env

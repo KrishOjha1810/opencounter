@@ -60,6 +60,25 @@ def _money(x: float) -> str:
     return say.rupees(x) if abs(x - round(x)) < 0.005 else f"{say.rupees(int(x))}.{round(abs(x) % 1 * 100):02d}"
 
 
+LAST_QR: dict = {}                  # where the last bill's QR was drawn (tests)
+
+
+def upi_block(img, d, y: int, amount: float, bill_no, f_b, f_s) -> int:
+    """UPI QR for exactly this bill's total, left of the totals, with the
+    UPI id in text. Returns the bottom edge it used."""
+    from . import upi
+    link = upi.uri(amount, bill_no)
+    q = upi.image(link, scale=5)
+    img.paste(q, (PAD - 10, y))
+    LAST_QR.update(box=(PAD - 10, y, PAD - 10 + q.width, y + q.height), uri=link)
+    tx = PAD + q.width
+    d.text((tx, y + 30), "UPI se bhugtan", font=f_b, fill=INK)
+    d.text((tx, y + 66), "Scan karke Rs " + say.rupees(amount), font=f_s, fill=MUTE)
+    d.text((tx, y + 96), "UPI ID", font=f_s, fill=MUTE)
+    d.text((tx, y + 124), upi.vpa_label(), font=f_s, fill=INK)
+    return y + q.height
+
+
 def render(order_id: int) -> tuple:
     """Draw bill for a billed order. Returns (png name, pdf name) in uploads."""
     o = db.one("SELECT * FROM orders WHERE id = ?", order_id)
@@ -119,6 +138,7 @@ def render(order_id: int) -> tuple:
         d.line((PAD, y, W - PAD, y), fill=RULE, width=1)
 
     y += 26
+    qr_bottom = upi_block(img, d, y, t["grand"], o["bill_no"], f_b, f_s)
     def total_row(label, val, bold=False):
         nonlocal y
         d.text((840, y), label, font=f_b if bold else f, fill=INK if bold else MUTE)
@@ -132,7 +152,7 @@ def render(order_id: int) -> tuple:
     d.line((840, y, W - PAD, y), fill=INK, width=2)
     y += 14
     total_row("Total (Rs)", say.rupees(t["grand"]), bold=True)
-    y += 10
+    y = max(y + 10, qr_bottom + 16)
     d.text((PAD, y), f"Rupees {words(int(t['grand']))} only", font=f, fill=INK)
     y += 60
     d.text((PAD, y), "Made from a voice order and posted to Tally. Goods once sold "

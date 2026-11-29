@@ -26,6 +26,20 @@ No em dashes, en dashes or arrow characters anywhere (code, comments, docs, UI t
   - low_stock: "kya khatam ho raha hai", "kya mangwana hai". approve: "haan bana do", "bill bana do". summary: "aaj ka hisaab", "aaj kitne order".
 - Tests: tests/test_nlu_*.py. Must cover PLAN 17.13 test list items about numbers, units, price-point vs quantity, corrections, confirm lexicon, and the messages in ~/hackathon-wispr/research/fmcg-domain.md section 1 that PLAN 17.11 says must parse (1, 4, 5, 6, 7, 8, 9, 12, 13, 16, 22, 23) where the item exists in the seed catalogue.
 
+## app/nlu/money.py and app/orders/udhaar.py (udhaar and payments)
+- `money.parse_amount(text) to float|None`: "paanch sau" 500, "5 hazaar" 5000, "dedh hazaar" 1500, "saadhe teen hazaar" 3500, "Rs 1,500", "2.5k". Two different bare numbers with no rupaye/rs next to one: None (ask, never guess). `money.parse_mode(text) to "cash"|"upi"|"bank"|"cheque"|None`.
+- `money.is_claim(text)`: past tense only ("bhej diye", "kar diya", "diya tha"); "kar raha hoon", "kal dunga" are not claims. `money.is_balance_q(text)`, `money.owner_query(text) to "list"|"top"|"party"|None` ("aaj ka hisaab" stays the day summary), `money.owner_got(text)`, `money.is_remind(text)`.
+- Not claims: denials ("500 nahi diye"), talk about goods, orders or bills ("500 ka maal diya tha, phir bhej do", "1500 ka bill ho gaya"). With an order open, only an unmistakable balance question is answered (`money.clear_balance_q`: a balance word or "mera kitna baaki"), and a bare number answers the order, not "kitne bheje?". An owner entry needs an amount of 10 or more with no unit word, or a money word; "Sharma se 2 peti return aaya" is not a payment.
+- A new claim notification clears the owner's pending payment read-back, so a bare "haan" can never confirm the wrong payment; the older read-back still works by its button.
+- A message that names a catalogue item is always an order (`udhaar.names_item`); `intent.classify` returns "order", not "balance", when an item is named.
+- Hooks: `service.udhaar_hook` runs first on the Order line, `owner._udhaar` first on the Owner line (not for photos). Each returns replies, or None to fall through.
+- `payment` table, one row per claim or owner entry: `state` is `need_amount` (asked "kitne?") | `dup_check` (asked "naya ya wahi?") | `pending` (waiting for the owner) | `confirmed` | `rejected` | `duplicate` | `cancelled` (owner entry said no) | `dropped` (a fresh claim replaced a half-asked one). `amount` is what will be booked, `claimed_amount` what was first said, `flags` a list of things for the owner to check.
+- `udhaar.confirm(pay_id, actor, amount_paise=None)` is the ONLY place `party.outstanding` goes down: guarded `UPDATE ... WHERE state = 'pending'`, so a second yes changes nothing; `amount_paise` (in every yes button id) must match the current amount, so a button from before an "Amount alag hai" is refused. It posts `xml.receipt(...)` through `client.enqueue("receipt", pay_id, "OC-RCPT-<date>-<id>", xml)`.
+- Owner buttons: `pay_ok:<id>:<paise>`, `pay_no:<id>`, `pay_alt:<id>`, `remind_ok:<token>`, `remind_no:<token>`. Retailer buttons: `udup:<id>:new|same`. Only staff with role `owner` (or the desk) can decide money; an owner button sent on the Order line is refused.
+- A bare "haan" on the Owner line confirms a payment only after a read-back the owner himself started ("Gupta ne 3000 diye", or after "Amount alag hai"); a proactive claim notification needs its button or the desk.
+- `xml.receipt(company, date, ref, remote_id, party, amount, mode, narration, cash_ledger, bank_ledger)`: party credited (ISDEEMEDPOSITIVE No, +amount), Cash or the bank ledger debited. `mocktally` accepts VCHTYPE Receipt only with exactly those two lines, balanced, no stock lines.
+- Bill QR: `app/bills/upi.py` (`uri(amount, bill_no)`, `image(link)`, segno), drawn by `invoice.upi_block`.
+
 ## app/ocr (supplier bill photo)
 - `scripts/make_bills.py` renders 4 synthetic printed GST purchase invoices (PNG, about 1240x1754, slight rotation/noise on two) into samples/bills/ with a matching `*.truth.json`; suppliers from data.SUPPLIERS (fake GSTINs), item names the way a supplier prints them ("MAGGI 2-MIN NOODLES MASALA 70G", "MAGGI MASALA 12X70G", "PARLE-G 10/- 72N", "SURF EXCEL EASY WASH 1KG"), qty in cases (CS/CTN/BOX/PCS), rate per case, HSN, GST%, taxable, CGST, SGST, grand total. One bill has a line that is NOT in our catalogue, one has an ambiguous line.
 - `ocr.pipeline.read_bill(path) to dict`: `{"engine": "rapidocr"|"gemini", "ocr_ms": int, "supplier_name": str|None, "invoice_no": str|None, "invoice_date": "YYYY-MM-DD"|None, "rows": [{"raw_text", "hsn", "qty": float, "unit": str, "rate": float, "gst_rate": float|None, "amount": float, "ok": bool (qty*rate within 1% of amount)}], "printed_total": float|None, "rows_total": float, "total_ok": bool}`. rapidocr_onnxruntime by default; Gemini (OC_VISION=gemini + GEMINI_API_KEY) optional, same output, same validator.
@@ -56,10 +70,14 @@ POST /api/purchases/{id}/confirm
 PATCH /api/purchases/{id}/lines/{line_id}  {item_id?, qty?, unit?}   (learns supplier alias)
 GET  /api/stock                  [stockrow]
 GET  /api/stock/{item_id}/moves  [{qty_base, kind, ref_type, ref_id, actor, at}]
-GET  /api/tally/vouchers         [{id, kind, remote_id, status, voucher_no, xml, response, created_at}]
+GET  /api/tally/vouchers         [{id, kind: Sales|Purchase|Receipt, remote_id, status, voucher_no, xml, response, created_at}]
 POST /api/tally/mode             {mode: ok|off}
 POST /api/demo/reset
-WS   /ws  frames {type, data}: message | order | purchase | stock | tally | alert | health
+GET  /api/udhaar                 {parties:[{id,display,outstanding,credit_limit,room,pending}],
+                                  claims:[payment claim], total}
+POST /api/payments/{id}/confirm  {amount_paise}  the owner's yes from the desk (409 if decided or stale)
+POST /api/payments/{id}/reject   the owner's "nahi mila" from the desk
+WS   /ws  frames {type, data}: message | order | purchase | stock | tally | alert | health | udhaar
 ```
 message = {id, line, sender, direction: in|out, kind: audio|text|image|button, text, audio_url, image_url,
            buttons:[{id,label}], order_id, purchase_id, created_at, transcript_ms}
@@ -72,3 +90,5 @@ purchase = {id, ref, supplier:{id,display}|null, source: voice|photo, image_url,
             rate, amount, confidence, candidates:[{item_id,item_name,score}]}], tally_status}
 stockrow = {item_id, name, family, spoken, mrp, mrp_batch, base_unit, on_hand, reserved, available,
             case_unit, case_size, avg_daily, reorder_point, low: bool, suggest_cases}
+payment claim = {id, party:{id,display}, amount, claimed_amount, mode: cash|upi|bank|cheque|null,
+                 source: retailer|owner, state, flags:[str], text, created_at, receipt_no, tally_status}

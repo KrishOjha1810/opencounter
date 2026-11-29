@@ -925,6 +925,7 @@
       }
       case "health": S.health = data || {}; renderHealth(); break;
       case "timing": onTiming(data); break;
+      case "udhaar": renderUdhaar(data); break;
       case "reset": taps.clear(); location.reload(); break;
       default: break;
     }
@@ -1041,6 +1042,106 @@
     add(g, "Koi bhi sample bhejiye, ya mic dabaa ke boliye.");
   }
 
+  // ---------------------------------------------------------------- udhaar (credit) and payment claims
+  // Its own sheet on the desk, built here so index.html stays untouched. A payment
+  // claim is only a claim: the owner says yes (here or on the Owner line) before
+  // any balance changes. Data: GET /api/udhaar, WS frame "udhaar".
+  var UDHAAR = { data: null, busy: {} };
+  var PAYSTATE = {
+    pending: ["Malik ka haan chahiye", "bad"], need_amount: ["Amount poochha hai", "warn"],
+    dup_check: ["Dobara bataya, poochha hai", "warn"], confirmed: ["Jama hua", "ok"],
+    rejected: ["Nahi mila", "plain"], duplicate: ["Wahi tha, ek baar gina", "plain"],
+    cancelled: ["Cancel", "plain"], dropped: ["Naye message ne badla", "plain"]
+  };
+  var PAYMODE = { cash: "cash", upi: "UPI", bank: "bank", cheque: "cheque" };
+
+  function mountUdhaar() {
+    if ($("udhaar")) return;
+    var desk = $("desk");
+    if (!desk) return;
+    desk.appendChild(h("div", { class: "sheet udhaar-sheet", id: "udhaarSheet", hidden: true },
+      h("div", { class: "sheet-head" }, h("h2", null, "Udhaar"), h("p", { class: "ledger", id: "udhaarTotal" })),
+      h("div", { class: "entries", id: "udhaarClaims", "aria-live": "polite" }),
+      h("div", { class: "udhaar", id: "udhaar" })));
+  }
+
+  function loadUdhaar() {
+    if (MOCK) return Promise.resolve();
+    return api("/api/udhaar").then(renderUdhaar).catch(function () { /* section stays hidden */ });
+  }
+
+  function renderUdhaar(d) {
+    mountUdhaar();
+    if (!d || !d.parties || !$("udhaar")) return;
+    UDHAAR.data = d;
+    $("udhaarSheet").hidden = false;
+    var open = (d.claims || []).filter(function (c) { return c.state === "pending" || c.state === "need_amount" || c.state === "dup_check"; });
+    var tot = clear($("udhaarTotal"));
+    add(tot, ["Kul lena ", h("b", null, rs0(d.total))]);
+    if (open.length) add(tot, [", ", h("span", { class: "att" }, open.length + " payment dekhne hain")]);
+
+    var cb = clear($("udhaarClaims"));
+    (d.claims || []).slice(0, 8).forEach(function (c) { cb.appendChild(udhaarClaim(c)); });
+
+    var tb = h("tbody");
+    d.parties.forEach(function (p) {
+      var o = Number(p.outstanding) || 0, lim = Number(p.credit_limit) || 0;
+      var near = lim && o > 0.9 * lim;
+      tb.appendChild(h("tr", { class: o < 0 ? "adv" : near ? "near" : "" },
+        h("td", { class: "item" }, h("b", null, p.display),
+          p.pending ? h("small", null, rs0(p.pending) + " ka payment confirm hona baaki") : null),
+        h("td", { class: "num" }, o < 0 ? rs0(-o) + " jama" : rs0(o)),
+        h("td", { class: "num muted" }, lim ? rs0(lim) : "-")));
+    });
+    var box = clear($("udhaar"));
+    box.appendChild(h("table", { class: "lines" },
+      h("thead", null, h("tr", null, h("th", null, "Party"), h("th", { class: "num" }, "Baaki"), h("th", { class: "num" }, "Limit"))), tb));
+  }
+
+  function udhaarClaim(c) {
+    var st = PAYSTATE[c.state] || [c.state, "plain"];
+    var who = (c.party && c.party.display) || "Party";
+    var live = c.state === "pending";
+    var card = h("article", { class: "entry pay" + (live ? " att" : "") + (c.state === "confirmed" ? " done" : ""),
+      "data-pay": c.id, "aria-label": "Payment, " + who + ", " + (c.amount ? rs0(c.amount) : "amount pata nahi") + ", " + st[0] });
+    card.appendChild(h("div", { class: "ehead" },
+      h("h3", null, who + (c.source === "owner" ? " (malik ne likha)" : " kehte hain")),
+      h("span", { class: "amt" }, c.amount ? rs0(c.amount) : "?"),
+      h("div", { class: "sub" }, h("span", { class: "state " + st[1] }, st[0]),
+        c.tally_status ? tallyTag(c.tally_status) : null,
+        h("span", null, [c.mode ? PAYMODE[c.mode] || c.mode : null, c.receipt_no ? "receipt " + c.receipt_no : null, time(c.created_at)].filter(Boolean).join(", ")))));
+    if (c.text) card.appendChild(h("div", { class: "said" }, h("q", { lang: "hi-Latn" }, c.text)));
+    if (c.flags && c.flags.length && c.state !== "confirmed") {
+      card.appendChild(h("div", { class: "attn" }, "Dhyan dein:", h("ul", null, c.flags.map(function (f) { return h("li", null, f); }))));
+    }
+    if (live && c.amount) {
+      card.appendChild(h("div", { class: "efoot" },
+        h("div", { class: "info" }, "Paise sach mein mile tabhi haan kahiye"),
+        h("div", { class: "acts" },
+          h("button", { class: "btn quiet", type: "button", disabled: UDHAAR.busy[c.id] ? true : null,
+            onclick: function () { payAct(c, "reject"); } }, "Nahi mila"),
+          h("button", { class: "btn primary", type: "button", disabled: UDHAAR.busy[c.id] ? true : null,
+            onclick: function () { payAct(c, "confirm"); } }, "Haan, " + rs0(c.amount) + " mil gaye"))));
+    }
+    return card;
+  }
+
+  function payAct(c, what) {
+    if (UDHAAR.busy[c.id]) return;
+    UDHAAR.busy[c.id] = true;
+    renderUdhaar(UDHAAR.data);
+    var body = what === "confirm" ? { amount_paise: Math.round(Number(c.amount) * 100) } : undefined;
+    api("/api/payments/" + c.id + "/" + what, { method: "POST", body: body }).then(function (d) {
+      toast(what === "confirm" ? "Jama kiya, dukaan ko bata diya" : "Theek hai, baaki nahi badla");
+      delete UDHAAR.busy[c.id];
+      renderUdhaar(d);
+    }).catch(function (e) {
+      delete UDHAAR.busy[c.id];
+      fail("Payment")(e);
+      loadUdhaar();
+    });
+  }
+
   function refreshAll() {
     return Promise.all([
       api("/api/health").then(function (x) { S.health = x || {}; renderHealth(); }).catch(function () { /* shown as unknown */ }),
@@ -1057,7 +1158,8 @@
       }).catch(fail("Stock load nahi hua")),
       api("/api/tally/vouchers").then(function (list) {
         S.vouchers.clear(); (list || []).forEach(function (v) { S.vouchers.set(v.id, v); }); renderTally();
-      }).catch(fail("Vouchers load nahi hue"))
+      }).catch(fail("Vouchers load nahi hue")),
+      loadUdhaar()
     ]);
   }
 
@@ -1100,6 +1202,7 @@
 
   function start() {
     wireStatic();
+    mountUdhaar();
     renderHealth();
     api("/api/bootstrap").then(function (b) {
       S.boot = b || {};
