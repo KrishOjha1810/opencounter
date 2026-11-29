@@ -259,6 +259,20 @@ def health() -> dict:
             "whatsapp": whatsapp.status()}
 
 
+def button_label(line: str, sender: str, button_id: str | None) -> str:
+    """The label of the button tapped, from the newest bot message that
+    offered it, so the chat shows what was chosen (also after a reload)."""
+    if not button_id:
+        return ""
+    for r in db.q("SELECT buttons FROM message WHERE line = ? AND sender = ? "
+                  "AND direction = 'out' AND buttons LIKE ? ORDER BY id DESC "
+                  "LIMIT 3", line, sender, f'%"{button_id}"%'):
+        for b in json.loads(r["buttons"] or "[]"):
+            if b.get("id") == button_id:
+                return b.get("label", "")
+    return ""
+
+
 @app.get("/api/health")
 async def api_health():
     return health()
@@ -336,11 +350,13 @@ async def post_message(line: str = Form(...), sender: str = Form(...),
             audio_path = config.AUDIO_DIR / f"in-{uuid.uuid4().hex[:10]}{ext or '.webm'}"
             audio_path.write_bytes(data)
     elif kind == "button":
-        text = ""
+        text = button_label(line, sender, button_id)
     m = store(line, sender, "in", kind, text if kind != "audio" else "",
               audio=audio_path.name if audio_path else None,
               image=image[0] if image else None)
-    asyncio.create_task(process(m, kind, text, button_id, audio_path, image))
+    # a button carries its id only; the label is for the chat, not the parser
+    asyncio.create_task(process(m, kind, "" if kind == "button" else text,
+                                button_id, audio_path, image))
     return {"ok": True, "message_id": m["id"]}
 
 
