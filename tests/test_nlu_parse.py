@@ -199,8 +199,13 @@ def test_cancel_named_item_removes_line():
 
 
 def test_cancel_wala_removes_line():
-    lines = P("Maggi 2 peti, Surf wala cancel")
+    lines = P("Maggi 2 peti, Surf 1 peti, Surf wala cancel")
     assert [l["family"] for l in lines] == ["maggi"]
+
+
+def test_cancel_item_not_in_message_gives_removal_line():
+    lines = P("Maggi 2 peti, Surf wala cancel")
+    assert [(l["family"], l.get("remove", False)) for l in lines] == [("maggi", False), ("surf", True)]
 
 
 def test_bare_cancel_removes_previous():
@@ -209,7 +214,8 @@ def test_bare_cancel_removes_previous():
 
 
 def test_nahi_chahiye_removes():
-    assert P("Maggi 2 peti nahi chahiye") == []
+    lines = P("Maggi 2 peti nahi chahiye")
+    assert len(lines) == 1 and lines[0]["remove"] is True and lines[0]["qty"] is None
 
 
 def test_replace_keeps_qty():

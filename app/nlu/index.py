@@ -51,6 +51,7 @@ class Analysis:
     toks: list
     seq: list = field(default_factory=list)       # token texts (numbers as digits)
     content: list = field(default_factory=list)   # words that may name an item
+    content_idx: list = field(default_factory=list)
     nums: list = field(default_factory=list)      # dicts: kind, value, unit
     packs: list = field(default_factory=list)     # word packs: bada, family pack, ...
     batch: str | None = None
@@ -130,8 +131,11 @@ def analyse(toks: list[Tok]) -> Analysis:
             an.batch = BATCH_WORDS[w]
         elif _is_unit(w) or w in STOP or len(w) < 1:
             continue
+        elif w.startswith("_"):
+            continue
         else:
             an.content.append(w)
+            an.content_idx.append(i)
     return an
 
 

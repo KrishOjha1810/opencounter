@@ -21,9 +21,23 @@ Corrections inside one message:
     "wo cancel" removes the line just before it. If nothing earlier
     matches (the item was never ordered), nothing is removed.
   - "uski jagah Surf": replaces the item of the previous line, keeps its qty.
+
+Removal lines (key "remove"):
+  A line with "remove": True means "take this item off the open order".
+  It has qty None and unit None and carries family/candidates/attrs of the
+  item to remove. Ordinary lines do not have the key (treat absent as False).
+  It is produced when:
+  - a removal names an item that was NOT ordered earlier in the same
+    message ("Maggi nahi chahiye", "Maggi hata do", "Maggi cancel",
+    "Surf mat bhejna" sent on their own);
+  - for the X side of "X nahi Y" when X and Y are different items
+    ("Parle-G nahi Monaco do peti" gives a Monaco line and a Parle-G
+    removal line; if Y has no quantity it takes X's).
+  "do peti nahi ek peti" (no item named) never produces a removal.
 """
-from .index import (KA, WALA, CatalogIndex, analyse, coverage, get_index,
-                    size_key, size_label, tok_sim, _cvariants)
+from .index import (BATCH_WORDS, KA, PACK_WORDS, STOP, WALA, CatalogIndex,
+                    analyse, coverage, get_index, size_key, size_label, tok_sim,
+                    _cvariants)
 from .normalise import COUNT_UNITS, SIZE_UNITS, norm_breaks
 from .numbers import Tok, tag
 
@@ -170,6 +184,12 @@ def _score_family(idx, fam, N, res, content, seq, inherited):
     maxcover = max(covers.values()) if covers else 0
     dist = [c for c in content if any(tok_sim(c, t) >= 0.84 for t in info["distinct"])]
     batches = {p.batch for p in ps if p.batch}
+    # words that the family does not explain (a misheard word stuck to the
+    # brand) lower every candidate so the line is checked, not trusted
+    unexplained = [] if inherited else [
+        c for c in content if c not in idx.generic
+        and not any(tok_sim(c, t) >= 0.84 for t in info["tokens"])]
+    penalty = min(30.0, 15.0 * len(unexplained))
     out = []
     for p in ps:
         n = 1.0 if inherited else N.get(p.id, 0.0)
@@ -227,7 +247,7 @@ def _score_family(idx, fam, N, res, content, seq, inherited):
                 s += 10
             else:
                 s -= 15
-        s = max(0.0, min(100.0, s))
+        s = max(0.0, min(100.0, s) - penalty)
         out.append({"item_id": p.id, "score": round(s, 1), "_order": p.order})
     out.sort(key=lambda d: (-d["score"], d["_order"]))
     return [{"item_id": d["item_id"], "score": d["score"]} for d in out[:6]]
@@ -310,10 +330,15 @@ def build_line(toks: list[Tok], idx: CatalogIndex, prev: dict | None):
 
 
 # ---------------------------------------------------------------- segments
-def _segments(s: str) -> list[list[str]]:
+HARD_SPLIT = {"aur", "and", "phir", "fir", "tatha"}
+_ATTR_WORDS = WALA | KA | {"pack", "family"} | set(PACK_WORDS) | set(BATCH_WORDS) | SIZE_UNITS
+
+
+def _hard_segments(s: str) -> list[list[str]]:
+    """Split on aur/and/phir only; commas stay as '|' (they are soft)."""
     segs, cur = [], []
     for t in s.split():
-        if t in SPLIT_WORDS:
+        if t in HARD_SPLIT:
             if cur:
                 segs.append(cur)
             cur = []
@@ -324,52 +349,213 @@ def _segments(s: str) -> list[list[str]]:
     return segs
 
 
-def _pair_split(toks: list[Tok], idx) -> list[list[Tok]]:
-    """Split "Surf 1 peti Maggi 2 peti" into one chunk per quantity."""
-    pairs = []
-    for i in range(len(toks) - 1):
-        if toks[i].is_num and toks[i + 1].text in COUNT_UNITS:
-            pairs.append(i)
-    if len(pairs) < 2:
-        return [toks]
-    bounds = [(p, p + 2) for p in pairs]
-    gaps = [toks[:bounds[0][0]]]
-    for k in range(len(bounds) - 1):
-        gaps.append(toks[bounds[k][1]:bounds[k + 1][0]])
-    gaps.append(toks[bounds[-1][1]:])
-    pair_toks = [toks[a:b] for a, b in bounds]
-    m = len(pairs)
-    item_first = []
-    for k in range(m):
-        ch = gaps[k] + pair_toks[k]
-        if k == m - 1:
-            ch = ch + gaps[m]
-        item_first.append(ch)
-    qty_first = []
-    for k in range(m):
-        ch = pair_toks[k] + gaps[k + 1]
-        if k == 0:
-            ch = gaps[0] + ch
-        qty_first.append(ch)
+def _pieces(words: list[str]) -> list[list[str]]:
+    out, cur = [], []
+    for w in words:
+        if w == "|":
+            if cur:
+                out.append(cur)
+            cur = []
+        else:
+            cur.append(w)
+    if cur:
+        out.append(cur)
+    return out
 
-    def fams(chunks):
-        n = 0
-        for ch in chunks:
-            f, _, _ = _family_of(idx, analyse(ch).content)
-            n += f is not None
-        return n
-    fi, qf = fams(item_first), fams(qty_first)
-    if fi > qf:
-        return item_first
-    if qf > fi:
-        return qty_first
-    lead, _, _ = _family_of(idx, analyse(gaps[0]).content)
-    return item_first if lead else qty_first
+
+def _fam(idx, words) -> str | None:
+    cache = idx.__dict__.setdefault("_famcache", {})
+    key = tuple(words)
+    if key not in cache:
+        if len(cache) > 20000:
+            cache.clear()
+        cache[key] = _family_of(idx, list(words))[0]
+    return cache[key]
+
+
+def _is_pair(toks, j, allowed=None):
+    if j + 1 >= len(toks) or not toks[j].is_num:
+        return False
+    if allowed is not None and (j + 1) not in allowed:
+        return False
+    return toks[j + 1].text in COUNT_UNITS
+
+
+def _split_pairs(toks, ch, mention_start=None):
+    """One chunk holding several quantities becomes several lines; the later
+    ones inherit the item ("parle g 5 wala 3 peti, 10 wala 1 peti")."""
+    chs = set(ch)
+    pairs = [j for j in ch if _is_pair(toks, j, chs)]
+    if len(pairs) < 2 or (mention_start is not None and pairs[0] < mention_start):
+        return [ch]
+    ends = {j + 1 for j in pairs}
+    groups, cur = [], []
+    for t in ch:
+        cur.append(t)
+        if t in ends:
+            groups.append(cur)
+            cur = []
+    if cur:
+        groups[-1].extend(cur)
+    return groups
+
+
+def _chunk(toks, tpid, idx, prev):
+    """Assign quantity, unit and price words to the item they belong to.
+
+    Commas from the speech model are unreliable, so they only break item
+    names; words with no item (quantities, units, price points) are given
+    to the item before or after them, whichever explains the message best.
+    """
+    n = len(toks)
+    if n == 0:
+        return []
+    an = analyse(toks)
+
+    def stopish(t):
+        return (not t.is_num) and t.text in STOP and t.text not in WALA and t.text not in KA
+
+    runs = []
+    for i in an.content_idx:
+        if runs:
+            last = runs[-1][-1]
+            if tpid[last] == tpid[i] and all(stopish(t) for t in toks[last + 1:i]):
+                runs[-1].append(i)
+                continue
+        runs.append([i])
+
+    def words(r):
+        return [toks[i].text for i in r]
+
+    def adjacent(a, b):
+        gap = toks[a[-1] + 1:b[0]]
+        return not any(t.is_num or t.text in COUNT_UNITS or t.text in _ATTR_WORDS for t in gap)
+
+    merged = []
+    for r in runs:
+        if merged and adjacent(merged[-1], r):
+            a = merged[-1]
+            fa, fb = _fam(idx, words(a)), _fam(idx, words(r))
+            if ((fa and fa == fb)
+                    or (fa and not fb and _explained(idx, fa, words(r)))
+                    or (fb and not fa and _explained(idx, fb, words(a)))
+                    or (not fa and not fb and _fam(idx, words(a) + words(r)))):
+                merged[-1] = a + r
+                continue
+            # "lux, balaabi, 3 dozen": an unknown word right after an item,
+            # separated only by a comma and without its own quantity in its
+            # clause, is a misheard part of that item (scored lower below)
+            if fa and not fb and a[-1] + 1 == r[0] and tpid[a[-1]] != tpid[r[0]]:
+                nxt = next((j for j in range(r[-1] + 1, n) if _is_pair(toks, j)), None)
+                if nxt is None or tpid[nxt] != tpid[r[-1]]:
+                    merged[-1] = a + r
+                    continue
+        merged.append(r)
+
+    mentions = []
+    last_known = prev.get("family") if prev else None
+    for r in merged:
+        f = _fam(idx, words(r))
+        known = f is not None
+        if not known and last_known and _explained(idx, last_known, words(r)):
+            known, f = True, last_known
+        mentions.append({"start": r[0], "end": r[-1], "known": known,
+                         "pieces": {tpid[i] for i in r}})
+        if f:
+            last_known = f
+
+    allidx = list(range(n))
+    if not mentions:
+        return _split_pairs(toks, allidx)
+
+    m = len(mentions)
+    mat0 = [i for i in allidx if i < mentions[0]["start"]]
+    tail = [i for i in allidx if i > mentions[-1]["end"]]
+    blocks = [[i for i in allidx if mentions[k]["end"] < i < mentions[k + 1]["start"]]
+              for k in range(m - 1)]
+    options = []
+    for B in blocks:
+        bs = set(B)
+        opts = {0, len(B)}
+        for pos, j in enumerate(B):
+            if _is_pair(toks, j, bs):
+                opts.add(pos)
+                opts.add(pos + 2)
+        options.append(sorted(opts, reverse=True))
+
+    def attrish(t):
+        return toks[t].text in _ATTR_WORDS
+
+    def chunks_for(cuts):
+        chs = []
+        for k in range(m):
+            span = list(range(mentions[k]["start"], mentions[k]["end"] + 1))
+            ch = list(span)
+            if k == 0:
+                ch = mat0 + ch
+            else:
+                ch = blocks[k - 1][cuts[k - 1]:] + ch
+            if k < m - 1:
+                ch = ch + blocks[k][:cuts[k]]
+            else:
+                ch = ch + tail
+            chs.append(sorted(ch))
+        return chs
+
+    def score(chs):
+        total = 0.0
+        for k, ch in enumerate(chs):
+            mt = mentions[k]
+            chs_ = set(ch)
+            pairs = [j for j in ch if _is_pair(toks, j, chs_)]
+            npairs = len(pairs)
+            if mt["known"]:
+                if npairs == 0:
+                    total -= 1
+                else:
+                    total += 1
+                    pe = pairs[0] + 1
+                    for j in pairs[1:]:
+                        between = [t for t in ch if pe < t < j]
+                        total += 0.5 if any(attrish(t) for t in between) else -0.5
+                        pe = j + 1
+            elif npairs:
+                total += 0.6 - 0.5 * (npairs - 1)
+            if pairs and any(j < mt["start"] for j in pairs) and any(j > mt["end"] for j in pairs):
+                total -= 1
+            total += 0.3 * sum(1 for j in pairs if tpid[j] in mt["pieces"])
+        return total
+
+    best, best_cuts = None, None
+    count = 1
+    for o in options:
+        count *= len(o)
+    if count <= 20000:
+        import itertools
+        for cuts in itertools.product(*options):
+            sc = score(chunks_for(cuts))
+            if best is None or sc > best + 1e-9:
+                best, best_cuts = sc, cuts
+    else:
+        # greedy, one block at a time
+        best_cuts = []
+        for k, o in enumerate(options):
+            cand = None
+            for c in o:
+                trial = list(best_cuts) + [c] + [opt[0] for opt in options[k + 1:]]
+                sc = score(chunks_for(trial))
+                if cand is None or sc > cand[0] + 1e-9:
+                    cand = (sc, c)
+            best_cuts.append(cand[1])
+    out = []
+    for k, ch in enumerate(chunks_for(best_cuts)):
+        out.extend(_split_pairs(toks, ch, mentions[k]["start"]))
+    return out
 
 
 def _extract_rate(toks: list[Tok]):
     """Owner line: '380 rupaye peti', 'rate 380', '380 ka rate'. Returns
-    (rate, rate_unit, remaining toks)."""
+    (rate, rate_unit, (start, end)) for the first rate phrase found."""
     n = len(toks)
     for i, t in enumerate(toks):
         if not t.is_num or t.num is None:
@@ -402,8 +588,8 @@ def _extract_rate(toks: list[Tok]):
             span = (i, i + 2, None)
         if span:
             a, b, unit = span
-            return t.num, unit, toks[:a] + toks[b:]
-    return None, None, toks
+            return t.num, unit, (a, b)
+    return None, None, None
 
 
 def _has_cancel(words: list[str]) -> bool:
@@ -448,7 +634,36 @@ def _cancel(toks, idx, lines):
         if hit:
             lines.pop(k)
             removed = True
+    if not removed and fam and an.content:
+        # nothing ordered earlier in this message: tell the caller to remove
+        # it from the open order
+        rm = ln if ln is not None else _item_line(rest, idx)
+        if rm is not None and rm.get("family"):
+            lines.append(_as_removal(rm, " ".join(words)))
     return removed
+
+
+def _item_line(toks, idx):
+    """A line for an item mention with no quantity (never dropped)."""
+    an = analyse(toks)
+    fam, N, _ = _family_of(idx, an.content)
+    if not fam:
+        return None
+    res = _resolve(an, idx, fam)
+    return {"phrase": " ".join(t.text for t in toks), "qty": None, "unit": None,
+            "family": fam,
+            "candidates": _score_family(idx, fam, N, res, an.content, an.seq, False),
+            "attrs": res["attrs"], "_content": an.content, "_brand": an.content}
+
+
+def _as_removal(line, phrase=None):
+    out = dict(line)
+    out["qty"] = None
+    out["unit"] = None
+    out["remove"] = True
+    if phrase:
+        out["phrase"] = phrase
+    return out
 
 
 def _replace(toks, idx, lines):
@@ -501,62 +716,119 @@ def _merge(left, right, phrase):
     return out
 
 
-def _process(seg_words, idx, lines, owner):
-    toks = tag(seg_words)
-    rate = rate_unit = None
-    if owner:
-        rate, rate_unit, toks = _extract_rate(toks)
-        if rate is not None and not analyse(toks).content and not any(
-                x["kind"] == "qty" for x in analyse(toks).nums):
-            if lines and lines[-1].get("rate") is None:
-                lines[-1]["rate"], lines[-1]["rate_unit"] = rate, rate_unit
-                return
-    words = [t.text for t in toks]
+def _process_group(pieces, idx, lines, owner):
+    words, pid = [], []
+    for k, pw in enumerate(pieces):
+        words += pw
+        pid += [k] * len(pw)
     if not words:
         return
-    if _has_cancel(words):
-        _cancel(toks, idx, lines)
-        return
-    if any(w in REPLACE_WORDS for w in words):
-        _replace(toks, idx, lines)
-        return
-    # in-segment correction "X nahi Y"
-    cut = [i for i, w in enumerate(words) if w in CORRECTION_WORDS]
-    if cut:
-        parts, last = [], 0
-        for c in cut:
-            parts.append(toks[last:c])
-            last = c + 1
-        parts.append(toks[last:])
-        parts = [p for p in parts if p]
-        if parts:
-            prev = lines[-1] if lines else None
-            cur = None
-            for p in parts:
-                ln = build_line(p, idx, cur or prev)
-                cur = _merge(cur, ln, " ".join(t.text for t in toks))
-            if cur is not None:
-                if owner:
-                    cur.setdefault("rate", rate)
-                    cur.setdefault("rate_unit", rate_unit)
-                lines.append(cur)
-        return
-    for chunk in _pair_split(toks, idx):
-        prev = lines[-1] if lines else None
-        ln = build_line(chunk, idx, prev)
-        if ln is not None:
-            if owner:
-                ln["rate"], ln["rate_unit"] = rate, rate_unit
-                rate = rate_unit = None
-            lines.append(ln)
+    toks = tag(words)
+    tpid, pos = [], 0
+    for t in toks:
+        tpid.append(pid[min(pos, len(pid) - 1)])
+        pos += max(1, len(t.raw))
+    rates = []
+    if owner:
+        for _ in range(8):
+            rate, unit, span = _extract_rate(toks)
+            if span is None:
+                break
+            a, b = span
+            toks = toks[:a] + [Tok("_rate", raw=["_rate"])] + toks[b:]
+            tpid = tpid[:a] + [tpid[a]] + tpid[b:]
+            rates.append((rate, unit))
+    # in-message correction "X nahi Y": later statement wins
+    parts, cur = [], []
+    for i, t in enumerate(toks):
+        if t.text in CORRECTION_WORDS:
+            if cur:
+                parts.append(cur)
+            cur = []
+        else:
+            cur.append(i)
+    if cur:
+        parts.append(cur)
+    phrase_all = " ".join(t.text for t in toks if t.text != "_rate")
+    group = []      # (line, [token indices])
+    for pn, part in enumerate(parts):
+        ptoks = [toks[i] for i in part]
+        ppid = [tpid[i] for i in part]
+        start_prev = group[-1][0] if group else (lines[-1] if lines else None)
+        built = []
+        for ch in _chunk(ptoks, ppid, idx, start_prev):
+            prev = built[-1][0] if built else start_prev
+            ln = build_line([ptoks[i] for i in ch], idx, prev)
+            if ln is not None:
+                ln["phrase"] = " ".join(ptoks[i].text for i in ch if ptoks[i].text != "_rate")
+                built.append((ln, [part[i] for i in ch]))
+        if not built and len(parts) > 1 and pn < len(parts) - 1:
+            # "Parle-G nahi Monaco": keep the named item so the swap is seen
+            il = _item_line(ptoks, idx)
+            if il is not None:
+                built.append((il, list(part)))
+        if pn > 0 and group and built:
+            last, lidx = group[-1]
+            right = built[0][0]
+            swap = last.get("family") and not last.get("remove") and (
+                (right.get("family") and right["family"] != last["family"])
+                or (right.get("family") is None and right.get("_content")))
+            if swap:
+                # "Parle-G nahi Monaco do peti": Monaco replaces Parle-G
+                if right["qty"] is None and not right.get("_vague"):
+                    right["qty"], right["unit"] = last["qty"], last["unit"]
+                group[-1] = (_as_removal(last), lidx)
+                group.extend(built)
+            else:
+                group[-1] = (_merge(last, right, phrase_all), lidx + built[0][1])
+                group.extend(built[1:])
+        else:
+            group.extend(built)
+    if owner:
+        for ln, _ in group:
+            ln.setdefault("rate", None)
+            ln.setdefault("rate_unit", None)
+        rpos = [i for i, t in enumerate(toks) if t.text == "_rate"]
+        for (rate, unit), r in zip(rates, rpos):
+            target = None
+            for ln, ix in group:
+                if r in ix:
+                    target = ln
+            if target is None:
+                before = [ln for ln, ix in group if ix and min(ix) < r]
+                target = before[-1] if before else (group[0][0] if group else (lines[-1] if lines else None))
+            if target is not None and target.get("rate") is None:
+                target["rate"], target["rate_unit"] = rate, unit
+    lines.extend(ln for ln, _ in group)
+
+
+def _process(seg_words, idx, lines, owner):
+    group = []
+    for piece in _pieces(seg_words):
+        words = piece
+        if _has_cancel(words):
+            _process_group(group, idx, lines, owner)
+            group = []
+            _cancel(tag(words), idx, lines)
+        elif any(w in REPLACE_WORDS for w in words):
+            _process_group(group, idx, lines, owner)
+            group = []
+            _replace(tag(words), idx, lines)
+        else:
+            group.append(piece)
+    _process_group(group, idx, lines, owner)
 
 
 def parse_lines(text: str, catalog: list, owner: bool = False) -> list[dict]:
     """Internal entry: lines including private keys (prefixed with _)."""
     idx = get_index(catalog)
     lines: list[dict] = []
-    for seg in _segments(norm_breaks(text)):
+    for seg in _hard_segments(norm_breaks(text)):
         _process(seg, idx, lines, owner)
+    if owner:
+        for ln in lines:
+            ln.setdefault("rate", None)
+            ln.setdefault("rate_unit", None)
     return lines
 
 
@@ -564,6 +836,8 @@ def public(line: dict, owner: bool = False) -> dict:
     out = {"phrase": line["phrase"], "qty": line["qty"], "unit": line["unit"],
            "family": line["family"], "candidates": list(line["candidates"]),
            "attrs": dict(line["attrs"])}
+    if line.get("remove"):
+        out["remove"] = True
     if owner:
         out["rate"] = line.get("rate")
         out["rate_unit"] = line.get("rate_unit")

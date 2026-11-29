@@ -6,7 +6,7 @@ pick_option(text, options) -> index into options, or None when unclear.
 pick_short(text) -> "available" | "swap" | "pending" | None for the
   short-stock offer ("1 bhej dein, ya chaar wala se poora karein?").
 """
-from .index import CatalogIndex, analyse, size_key, tok_sim
+from .index import CatalogIndex, analyse, get_index, size_key, tok_sim
 from .normalise import norm
 from .numbers import tag
 
@@ -140,12 +140,24 @@ def pick_option(text: str, options: list) -> int | None:
     return None
 
 
-def pick_short(text: str) -> str | None:
+def pick_short(text: str, catalog: list | None = None) -> str | None:
+    """None also when the text names an item: the caller treats that as a
+    correction, not an answer. A plain yes ("haan", "theek hai") means
+    "send what is available"."""
+    from .intent import is_yes
+    from .parse import _family_of
+    from .seedcat import seed_catalog
     words = norm(text).split()
     if not words:
         return None
+    cat = catalog if catalog is not None else seed_catalog()
+    an0 = analyse(tag(words))
+    if an0.content and _family_of(get_index(cat), an0.content)[0]:
+        return None
     if any(_has(words, p) for p in PENDING_PHRASES):
         return "pending"
+    if is_yes(text, cat):
+        return "available"
     toks = tag(words)
     an = analyse(toks)
     if any(w in SWAP_WORDS for w in words) or an.packs or any(

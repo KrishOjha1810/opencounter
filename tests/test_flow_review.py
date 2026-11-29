@@ -162,3 +162,38 @@ def test_purchase_total_matches_tally_amount():
     party = re.search(r"<LEDGERNAME>Mahalaxmi Traders</LEDGERNAME>.*?<AMOUNT>([\d.]+)</AMOUNT>", v["xml"])
     p = db.one("SELECT * FROM purchase WHERE id = ?", p["id"])
     assert party and abs(float(party.group(1)) - p["total"]) < 0.01
+
+
+def test_short_stock_plain_haan_sends_what_is_there():
+    say("verma", "Coca-Cola do litre paanch peti")
+    r = say("verma", "haan bhej do")
+    assert current("verma")["state"] == "awaiting_confirm", r[0].text
+
+
+def test_new_item_during_short_question_is_added_not_taken_as_answer():
+    say("verma", "Coca-Cola do litre paanch peti")
+    say("verma", "Thums Up ek peti")
+    ls = service.lines_of(current("verma")["id"])
+    fams = {l["family"] for l in ls if l["status"] != "removed"}
+    assert "thumsup" in fams and "coke" in fams
+
+
+def test_swap_x_nahi_y():
+    say("verma", "Parle-G bees wala do peti")
+    say("verma", "Parle-G nahi Monaco do peti")
+    ls = [l for l in service.lines_of(current("verma")["id"]) if l["status"] != "removed"]
+    assert [l["family"] for l in ls] == ["monaco"]
+
+
+def test_remove_item_by_voice():
+    say("verma", "Parle-G bees wala ek peti, Surf Excel aadha kilo do peti")
+    say("verma", "Surf nahi chahiye")
+    o = current("verma")
+    ls = [l for l in service.lines_of(o["id"]) if l["status"] != "removed"]
+    assert [l["family"] for l in ls] == ["parleg"] and o["state"] == "awaiting_confirm"
+
+
+def test_owner_spoken_thousands_rate():
+    r = boss("Aaj Maggi baarah wala paanch peti aayi, ek hazaar teen sau rupaye peti")
+    p = db.one("SELECT * FROM purchase ORDER BY id DESC LIMIT 1")
+    assert p["total"] > 6000, r[0].text

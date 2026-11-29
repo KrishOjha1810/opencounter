@@ -163,7 +163,7 @@ _add("gram", "gm", "gms", "gram", "grams", "gramm", "grm", "graam")
 _add("ml", "ml", "mls")
 _add("litre", "ltr", "ltrs", "litre", "liter", "litres", "liters", "litr",
      "lit", "leetar", "litar", "lt")
-_add("rs", "rs", "rupaye", "rupay", "rupees", "rupee", "rupiya", "rupaiya",
+_add("rs", "rs", "rupe", "rupay", "rupaye", "rupay", "rupees", "rupee", "rupiya", "rupaiya",
      "rupye", "rupya", "inr")
 _add("wala", "wala", "waala", "vala", "vaala", "walla", "valla", "wla")
 _add("wali", "wali", "waali", "vali", "vaali")
@@ -196,7 +196,14 @@ _add("haldiram", "haldiram", "haldiraam", "haldirams")
 _add("lays", "lays", "lay's", "lais", "leys")
 _add("eclairs", "eclairs", "eclair", "ekler", "eklair", "eclare")
 _add("cheeni", "cheeni")
-_add("parle", "parle", "parley", "parlay", "paarle", "parli", "paarley", "paarale", "parale")
+_add("lux", "lux", "lakshy", "laks", "lucks", "laksh", "luks", "lax")
+_add("gulabi", "gulabi", "balaabi", "balabi", "galaabi", "gulaabi", "galabi", "gulabee")
+_add("kurkure", "corcure", "corkure", "kurkuray", "kurkuri", "korkure")
+_add("lays", "lace", "les", "lesh", "laze", "lez")
+_add("bisleri", "bijeri", "bisleriy", "bislary", "bisleree", "bislery", "bijleri")
+_add("rin", "rin", "rinsa", "reen")
+_add("surf", "sirph")
+_add("parle", "paarule", "parule", "paarle", "parlay", "parle", "parley", "parlay", "paarle", "parli", "paarley", "paarale", "parale")
 
 
 def canon_token(t: str) -> str:
@@ -208,7 +215,10 @@ _PHRASE_FIXES = [
     (r"\bparliament\b", "parle g"),
     (r"\bparle\s+(?:ji|jee|g|gee|z)\b", "parle g"),
     (r"\b(?:parleg|parleji|parlegee|parlejee|parlg)\b", "parle g"),
-    (r"\b(?:thumbs|thumps|tums|thams|thumb)\s+up\b", "thums up"),
+    (r"\bpaa?r(?:le|ley|ule|ale)(?:ji|jee|gee)\b", "parle g"),
+    (r"\b(?:thumbs|thumps|tums|thams|thumb|thumse|thumbse|thamse)\s+up\b", "thums up"),
+    (r"\b(?:print|printed|prit|clinik|klinik|cleanic|kline|clinical|clean)\s+plus\b", "clinic plus"),
+    (r"\bsirf\s+excel\b", "surf excel"),
     (r"\b(?:thumsup|thumbsup)\b", "thums up"),
     (r"\bhaldi\s+ram\b", "haldiram"),
     (r"\bclinic\s+(?:pilus|plas|plush)\b", "clinic plus"),
@@ -242,6 +252,9 @@ def _prep(text: str) -> str:
     text = re.sub(r"(\d)([a-z])", r"\1 \2", text)
     text = re.sub(r"([a-z])(\d)", r"\1 \2", text)
     text = re.sub(r"[^a-z0-9.| ]+", " ", text)
+    # fused price word from the speech model: "baarahvaala" -> "baarah vaala"
+    text = re.sub(r"\b([a-z]{3,}?)(vaala|waala|wala|vala|vaali|waali|wali|vali|vaale|waale|wale|vale)\b",
+                  r"\1 \2", text)
     text = re.sub(r"(?<!\d)\.|\.(?!\d)", " ", text)
     toks = [canon_token(t) for t in text.split()]
     s = " ".join(toks)
