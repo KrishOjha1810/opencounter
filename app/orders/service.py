@@ -139,6 +139,7 @@ def resolve(order: dict, l: dict) -> dict:
 
 
 BIG = "maatra bahut badi lagti hai"
+ASKED_NOTE = "poochh ke chuna ({n} vikalp diye)"
 
 
 def implausible(pid: str, it: dict, base_qty: float) -> bool:
@@ -244,6 +245,8 @@ def apply_answer(order: dict, l: dict, choice) -> bool:
         l["item_id"] = o["items"][choice]
         l["confidence"] = SURE
         l["options"] = None
+        # the table must show this was asked, not guessed
+        l["note"] = ASKED_NOTE.format(n=len(o["items"]))
         _price(l, cat[l["item_id"]])
         stock_check(order, l)
         save_line(l)
