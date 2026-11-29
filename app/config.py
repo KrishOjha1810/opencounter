@@ -24,6 +24,11 @@ MAX_OPTIONS = 3
 
 STT_MODEL = os.environ.get("OC_STT_MODEL", "")       # path or HF id; "" = auto
 TTS_VOICE = os.environ.get("OC_TTS_VOICE", "")       # path to piper .onnx; "" = auto
+# kokoro (default when its model is present) or piper
+TTS_ENGINE = os.environ.get("OC_TTS_ENGINE", "kokoro")
+# OpenCounter's own voice: a blend of two Kokoro Hindi voices
+KOKORO_VOICE = os.environ.get("OC_KOKORO_VOICE", "hf_alpha:0.5,hf_beta:0.5")
+KOKORO_SPEED = os.environ.get("OC_KOKORO_SPEED", "1.0")
 MODELS = Path(os.environ.get("OC_MODELS", ROOT / "models"))
 
 VISION_PROVIDER = os.environ.get("OC_VISION", "local")  # local | gemini

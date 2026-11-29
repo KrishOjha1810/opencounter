@@ -1,5 +1,6 @@
-"""Text to speech on this machine: Piper with the hi_IN priyamvada voice,
-run in a separate worker process (Piper is GPL-3.0-or-later; the voice is
+"""Text to speech on this machine. Kokoro (Apache-2.0 weights) with a blend
+of its Hindi voices is the default and sounds the most human; Piper with the
+hi_IN priyamvada voice is the fallback. Both run in a separate worker process (Piper is GPL-3.0-or-later; the voice is
 trained on CC BY-NC-SA data, so it is for non-commercial use only and must
 be swapped before any paid use). If Piper is missing, replies are text only
 and the browser may speak them itself."""
@@ -24,15 +25,37 @@ def voice_path() -> str:
                "hi_IN-priyamvada-medium.onnx")
 
 
+def kokoro_files():
+    d = config.MODELS / "tts/kokoro"
+    return d / "kokoro-v1.0.onnx", d / "voices-v1.0.bin"
+
+
+def _command():
+    here = Path(__file__).parent
+    model, voices = kokoro_files()
+    if config.TTS_ENGINE == "kokoro" and model.exists() and voices.exists():
+        try:
+            import kokoro_onnx  # noqa: F401
+            STATUS["engine"] = "kokoro"
+            return [sys.executable, str(here / "kokoro_worker.py"), str(model),
+                    str(voices), config.KOKORO_VOICE, config.KOKORO_SPEED]
+        except ImportError:
+            pass
+    if not Path(voice_path()).exists():
+        return None
+    STATUS["engine"] = "piper"
+    return [sys.executable, str(here / "piper_worker.py"), voice_path()]
+
+
 def _start():
     global _proc
     if _proc is not None and _proc.poll() is None:
         return _proc
-    if not Path(voice_path()).exists():
+    cmd = _command()
+    if cmd is None:
         STATUS["tts"] = "off"
         return None
-    worker = Path(__file__).with_name("piper_worker.py")
-    _proc = subprocess.Popen([sys.executable, str(worker), voice_path()],
+    _proc = subprocess.Popen(cmd,
                              stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                              stderr=subprocess.DEVNULL, text=True)
     ready = _proc.stdout.readline()

@@ -36,7 +36,7 @@ One page: two demo phones (Order line and Owner line), the order desk with each 
 ## How it is built
 - Python, FastAPI, SQLite, vanilla JS. No PyTorch.
 - Speech to text: Oriserve Whisper-Hindi2Hinglish-Swift through faster-whisper (CTranslate2 int8), Roman Hinglish output.
-- Text to speech: Piper, Hindi voice, in a separate process. Replies are built twice from the same facts: Roman for the screen, Devanagari for the voice.
+- Text to speech: Kokoro, in a separate process, with OpenCounter's own voice (a blend of two Kokoro Hindi voices, set by `OC_KOKORO_VOICE`); Piper is the fallback. Replies are built twice from the same facts: Roman for the screen, Devanagari for the voice.
 - Understanding the order: deterministic parser (`app/nlu`) for numbers, fractions (dedh, dhai, sawa, paune, saadhe), trade units (peti, ladi, dozen, bora...), price-point words ("10 wala" is an MRP, not a quantity), brand misspellings, and in-message corrections. No language model decides an order.
 - Stock book: append-only moves; available = on hand minus reserved; reorder point = average daily sales x (lead + safety days).
 - Tally: Sales invoice and Purchase XML (new-style envelope) through an outbox that is idempotent by REMOTEID and retries when Tally is off. `mocktally/` imitates TallyPrime and rejects what Tally rejects (unknown party, item, ledger or unit, unbalanced totals, bad formats).
