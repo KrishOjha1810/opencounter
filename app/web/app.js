@@ -615,6 +615,7 @@
         }).catch(function (err) { btn.disabled = false; fail("Cancel nahi hua")(err); });
       } }, "Order cancel"));
     }
+    opsOrderExtras(o, card, acts);
     if (acts.children.length) foot.appendChild(acts);
     card.appendChild(foot);
     return card;
@@ -926,6 +927,7 @@
       case "health": S.health = data || {}; renderHealth(); break;
       case "timing": onTiming(data); break;
       case "udhaar": renderUdhaar(data); break;
+      case "ops": opsOnFrame(data); break;
       case "reset": taps.clear(); location.reload(); break;
       default: break;
     }
@@ -1159,7 +1161,8 @@
       api("/api/tally/vouchers").then(function (list) {
         S.vouchers.clear(); (list || []).forEach(function (v) { S.vouchers.set(v.id, v); }); renderTally();
       }).catch(fail("Vouchers load nahi hue")),
-      loadUdhaar()
+      loadUdhaar(),
+      opsLoad()
     ]);
   }
 
@@ -1203,6 +1206,7 @@
   function start() {
     wireStatic();
     mountUdhaar();
+    opsInit();
     renderHealth();
     api("/api/bootstrap").then(function (b) {
       S.boot = b || {};
@@ -1216,6 +1220,152 @@
       toast("Server se baat nahi hui: " + (e && e.message ? e.message : e) + ". Try ?mock=1 for demo data.", "err", 8000);
       connectWS();
     });
+  }
+
+  // ---------------------------------------------------------------- owner operations (app/ops)
+  // Supplier POs, returns, dispatch state on billed orders, the packing list.
+  // Kept apart from the core desk code: opsInit, opsLoad, opsOnFrame, opsOrderExtras.
+  var OPS = { pos: [], returns: [], to_pack: { pending: 0, on_road: 0 } };
+  var DSTATE = { pending: ["Maal nikalna hai", "warn"], dispatched: ["Maal nikla", "info"], delivered: ["Pahunch gaya", "ok"] };
+  var POSTATE = { draft: ["Kaccha, haan baaki", "warn"], open: ["Supplier ko gaya", "info"], partial: ["Thoda aaya, baaki aana hai", "warn"],
+    closed: ["Poora aa gaya", "ok"], cancelled: ["Cancel hua", "plain"] };
+  var RSTATE = { asking: ["Dukaan se poochh rahe", "warn"], requested: ["Malik ka haan baaki", "bad"], approved: ["Wapas liya", "ok"],
+    rejected: ["Mana kiya", "plain"], cancelled: ["Chhod diya", "plain"] };
+
+  function opsInit() {
+    MOVE["return"] = "Wapsi aayi";
+    var pur = $("purchases");
+    var after = pur && pur.parentNode;
+    if (!after || $("opsPos")) return;
+    var poSheet = h("div", { class: "sheet ops" },
+      h("div", { class: "sheet-head" }, h("h2", null, "Supplier ko order"), h("p", { class: "ledger" }, "Owner line par: “order bana do”")),
+      h("div", { class: "entries", id: "opsPos" }));
+    var rtSheet = h("div", { class: "sheet ops" },
+      h("div", { class: "sheet-head" }, h("h2", null, "Wapsi aur kharab maal"), h("p", { class: "ledger" }, "Malik ke haan ke baad hi")),
+      h("div", { class: "entries", id: "opsReturns" }));
+    after.parentNode.insertBefore(rtSheet, after.nextSibling);
+    after.parentNode.insertBefore(poSheet, after.nextSibling);
+    var head = $("orders") && $("orders").parentNode.querySelector(".sheet-head");
+    if (head) head.appendChild(h("button", { class: "btn quiet opspack", type: "button", id: "opsPackBtn", onclick: opsShowPacking }, "Packing list"));
+    opsRender();
+  }
+
+  function opsLoad() {
+    if (MOCK) return Promise.resolve();
+    return Promise.all([
+      api("/api/pos").then(function (l) { OPS.pos = l || []; }),
+      api("/api/returns").then(function (l) { OPS.returns = l || []; })
+    ]).then(opsRender).catch(function () { /* older server without app/ops */ });
+  }
+
+  function opsOnFrame(d) {
+    if (!d) return;
+    if (d.pos) OPS.pos = d.pos;
+    if (d.returns) OPS.returns = d.returns;
+    if (d.to_pack) OPS.to_pack = d.to_pack;
+    opsRender();
+  }
+
+  function opsRender() {
+    var pb = $("opsPos"), rb = $("opsReturns"), btn = $("opsPackBtn");
+    if (pb) {
+      clear(pb);
+      if (!OPS.pos.length) pb.appendChild(h("p", { class: "empty" }, "Abhi koi supplier order nahi."));
+      OPS.pos.forEach(function (p) { pb.appendChild(opsPoCard(p)); });
+    }
+    if (rb) {
+      clear(rb);
+      var list = OPS.returns.filter(function (r) { return r.state !== "dropped"; });
+      if (!list.length) rb.appendChild(h("p", { class: "empty" }, "Koi wapsi nahi."));
+      list.forEach(function (r) { rb.appendChild(opsReturnCard(r)); });
+    }
+    if (btn) {
+      var n = (OPS.to_pack && OPS.to_pack.pending) || 0;
+      btn.textContent = n ? "Packing list (" + n + ")" : "Packing list";
+    }
+  }
+
+  function opsPost(path, body, okText) {
+    return function (e) {
+      var b = e.currentTarget;
+      b.disabled = true;
+      api(path, { method: "POST", body: body || {} }).then(function () { if (okText) toast(okText); opsLoad(); })
+        .catch(function (err) { b.disabled = false; fail("Nahi hua")(err); });
+    };
+  }
+
+  function opsOrderExtras(o, card, acts) {
+    var d = o.dispatch;
+    if (!d) return;
+    var st = DSTATE[d.state] || [d.state, "plain"];
+    var sub = card.querySelector(".ehead .sub");
+    if (sub) sub.appendChild(h("span", { class: "state " + st[1] + " opsdisp" }, st[0] + (d.dispatched_at && d.state !== "pending" ? ", " + time(d.dispatched_at) : "")));
+    if (d.state === "pending") acts.appendChild(h("button", { class: "btn quiet", type: "button", onclick: opsPost("/api/orders/" + encodeURIComponent(o.id) + "/dispatch", null, "Dukaan ko bata diya: maal nikla") }, "Maal nikla"));
+    else if (d.state === "dispatched") acts.appendChild(h("button", { class: "btn quiet", type: "button", onclick: opsPost("/api/orders/" + encodeURIComponent(o.id) + "/delivered", null, "Likh liya: pahunch gaya") }, "Pahunch gaya"));
+  }
+
+  function opsPoCard(p) {
+    var st = POSTATE[p.state] || [p.state, "plain"];
+    var card = h("article", { class: "entry" + (p.state === "cancelled" ? " off" : "") + (p.state === "closed" ? " done" : ""), "data-po": p.id });
+    var via = p.sent_via === "whatsapp" ? "WhatsApp par gaya" : p.sent_via === "owner" ? (p.has_phone ? "WhatsApp band, khud bhejna hai" : "Number nahi, khud bhejna hai") : "";
+    card.appendChild(h("div", { class: "ehead" },
+      h("h3", null, p.supplier ? p.supplier.display : "Supplier"),
+      h("span", { class: "amt" }, rs0(p.total)),
+      h("div", { class: "sub" }, h("span", { class: "state " + st[1] }, st[0]), tallyTag(p.tally_status),
+        h("span", null, [shortRef(p.ref), via, time(p.created_at)].filter(Boolean).join(", ")))));
+    var tb = h("tbody");
+    (p.lines || []).forEach(function (l) {
+      var got = l.received ? h("small", null, "Aaya " + num(l.received) + " / " + num(l.base_qty) + " pcs") : h("small", null, num(l.base_qty) + " pcs");
+      tb.appendChild(h("tr", null, h("td", { class: "item" }, h("b", null, l.item_name)), h("td", { class: "num" }, qtyText(l.qty, l.unit), got), h("td", { class: "num" }, rs(l.amount))));
+    });
+    card.appendChild(h("table", { class: "lines" }, h("thead", null, h("tr", null, h("th", { scope: "col" }, "Item"),
+      h("th", { class: "num", scope: "col" }, "Maatra"), h("th", { class: "num", scope: "col" }, "Rakam"))), tb));
+    var foot = h("div", { class: "efoot" }, h("div", { class: "info" }, h("span", null, "Lagbhag ", h("b", null, rs(p.total))),
+      p.pdf_url ? h("a", { class: "doc", href: p.pdf_url, target: "_blank", rel: "noopener" }, "PO ka PDF") : null));
+    var acts = h("div", { class: "acts" });
+    if (p.state === "draft") {
+      acts.appendChild(h("button", { class: "btn primary", type: "button", onclick: opsPost("/api/pos/" + encodeURIComponent(p.id) + "/send", null, "PO ban gaya") }, "Haan, bhejo"));
+      acts.appendChild(h("button", { class: "btn danger", type: "button", onclick: opsPost("/api/pos/" + encodeURIComponent(p.id) + "/cancel") }, "Cancel"));
+    }
+    if (p.image_url) acts.appendChild(h("button", { class: "btn quiet", type: "button", onclick: function () { lightbox(p.image_url); } }, "Dekho"));
+    if (acts.children.length) foot.appendChild(acts);
+    card.appendChild(foot);
+    return card;
+  }
+
+  function opsReturnCard(r) {
+    var st = RSTATE[r.state] || [r.state, "plain"];
+    var off = r.state === "cancelled" || r.state === "rejected";
+    var card = h("article", { class: "entry" + (r.state === "requested" ? " att" : "") + (off ? " off" : "") + (r.state === "approved" ? " done" : ""), "data-return": r.id });
+    var what = r.kind === "damaged" ? "Phata ya kharab" : "Wapas";
+    card.appendChild(h("div", { class: "ehead" },
+      h("h3", null, r.party ? r.party.display : "Dukaan"),
+      h("span", { class: "amt" }, r.credit_total ? rs0(r.credit_total) : "-"),
+      h("div", { class: "sub" }, h("span", { class: "state " + st[1] }, st[0]), tallyTag(r.tally_status),
+        h("span", null, [r.ref, r.bill_no ? "bill " + r.bill_no : "", time(r.created_at)].filter(Boolean).join(", ")))));
+    if (r.phrase) card.appendChild(h("div", { class: "said" }, h("q", { lang: "hi-Latn" }, r.phrase)));
+    var line = r.item_name ? what + ": " + r.item_name + ", " + qtyText(r.qty, r.unit) : what + ": item poochh rahe";
+    var info = h("div", { class: "info" }, h("span", null, line));
+    if (r.state === "approved") info.appendChild(h("span", null, r.bucket === "damaged" ? "Kharab maal mein (bikega nahi)" : "Stock mein wapas"));
+    if (r.credit_note) info.appendChild(h("span", null, "Credit note ", h("b", null, r.credit_note)));
+    if (r.note && off) info.appendChild(h("small", null, r.note));
+    var foot = h("div", { class: "efoot" }, info);
+    if (r.state === "requested") {
+      foot.appendChild(h("div", { class: "acts" },
+        h("button", { class: "btn primary", type: "button", onclick: opsPost("/api/returns/" + encodeURIComponent(r.id) + "/approve", { bucket: "stock" }, "Wapsi pakki, stock mein") }, "Stock mein"),
+        h("button", { class: "btn quiet", type: "button", onclick: opsPost("/api/returns/" + encodeURIComponent(r.id) + "/approve", { bucket: "damaged" }, "Wapsi pakki, kharab maal") }, "Kharab maal"),
+        h("button", { class: "btn danger", type: "button", onclick: opsPost("/api/returns/" + encodeURIComponent(r.id) + "/reject") }, "Nahi")));
+    }
+    card.appendChild(foot);
+    return card;
+  }
+
+  function opsShowPacking() {
+    if (MOCK) { toast("Packing list demo data mein nahi hai"); return; }
+    api("/api/packing").then(function (p) {
+      if (p && p.image_url) lightbox(p.image_url);
+      else toast("Aaj pack karne ko kuch nahi");
+    }).catch(fail("Packing list nahi bani"));
   }
 
   // ---------------------------------------------------------------- mock backend (?mock=1)

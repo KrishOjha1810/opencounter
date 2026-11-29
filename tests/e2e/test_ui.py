@@ -39,7 +39,8 @@ def server():
     port = free_port()
     data = Path(tempfile.mkdtemp(prefix="oc-e2e-"))
     env = dict(os.environ)
-    env.update({"OC_TALLY_URL": "inproc", "OC_DATA": str(data), "OC_DB": str(data / "oc.db")})
+    env.update({"OC_TALLY_URL": "inproc", "OC_DATA": str(data), "OC_DB": str(data / "oc.db"),
+                "OC_SUMMARY_AT": "off"})      # no evening summary in the middle of a UI run
     log = open(data / "server.log", "w")
     proc = subprocess.Popen(
         [sys.executable, "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", str(port)],

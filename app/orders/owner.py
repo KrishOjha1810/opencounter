@@ -282,11 +282,13 @@ async def confirm_purchase(pid: int, phone: str) -> list:
            str(res.get("voucher_no") or ""), res.get("error", ""), pid)
     n = len(ls)
     state.done(phone)
+    from ..ops import routes as ops_routes   # expiry batches, open PO received
+    extra = ops_routes.after_purchase_confirmed(pid)
     word_ro, word_hi = ("cheez", "चीज़") if n == 1 else ("cheezein", "चीज़ें")
     return [Reply(f"Stock chadha diya: {n} {word_ro}. Tally mein purchase "
                   f"{'ban gayi' if res['ok'] else 'queue mein hai'}.",
                   f"स्टॉक चढ़ा दिया, {say.num_hi(n)} {word_hi}।",
-                  purchase_id=pid, line="owner", to=phone)]
+                  purchase_id=pid, line="owner", to=phone)] + extra
 
 
 def learn_alias(supplier_id: str, l: dict):
@@ -405,6 +407,10 @@ async def _handle(phone, text, button, image) -> list:
         money_talk = await _udhaar(phone, text, button)
         if money_talk is not None:
             return money_talk
+    from ..ops import routes as ops_routes   # POs, dispatch, returns, expiry
+    hooked = await ops_routes.owner(phone, text, button, image)
+    if hooked is not None:
+        return hooked
     if button:
         kind, _, rest = button.partition(":")
         if kind == "bill":
@@ -433,7 +439,7 @@ async def _handle(phone, text, button, image) -> list:
     if image:
         name, path = image
         p = from_photo(phone, name, path)
-        return purchase_readback(p, phone)
+        return ops_routes.after_purchase_created(p, purchase_readback(p, phone), phone)
 
     asked = state.last(phone)
     p = open_purchase(phone)
@@ -483,7 +489,7 @@ async def _handle(phone, text, button, image) -> list:
         return [Reply("Theek hai.", "ठीक है।")]
     if it_ == "stock_in" and parsed.get("lines"):
         p = from_voice(phone, parsed["lines"], text)
-        return purchase_readback(p, phone)
+        return ops_routes.after_purchase_created(p, purchase_readback(p, phone), phone)
     if it_ == "stock_query":
         return [stock_answer(parsed.get("lines", []))]
     if it_ == "count" and parsed.get("lines"):

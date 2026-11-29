@@ -15,6 +15,8 @@ from starlette.websockets import WebSocketDisconnect
 
 from . import catalog, config, db, samples
 from .channels import whatsapp
+from .ops import api as ops_api, dispatch as ops_dispatch, summary as ops_summary
+from .ops import tallyops as ops_tally
 from .orders import owner, service
 from .orders.reply import Reply
 from .speech import stt, tts
@@ -34,7 +36,7 @@ def audio_url(name):
 def bill_pdf(m: dict) -> str | None:
     """A bill copy image has its PDF next to it in uploads."""
     img = m["image"] or ""
-    if img.startswith("bill-") and img.endswith(".png"):
+    if img.startswith(("bill-", "po-")) and img.endswith(".png"):
         pdf = img[:-4] + ".pdf"
         if (config.UPLOAD_DIR / pdf).exists():
             return f"/media/uploads/{pdf}"
@@ -74,7 +76,7 @@ def order_json(oid: int) -> dict:
             "audio_url": audio_url(o["audio"]), "created_at": o["created_at"],
             "billed_at": o["billed_at"], "lines": lines,
             "tally_status": o["tally_status"], "tally_error": o["tally_error"],
-            "tally_voucher": o["tally_voucher"]}
+            "tally_voucher": o["tally_voucher"], "dispatch": ops_dispatch.state_of(oid)}
 
 
 def purchase_json(pid: int) -> dict:
@@ -107,7 +109,7 @@ def voucher_json(v: dict) -> dict:
     if v.get("response"):
         r = client.parse(v["response"])
         vno = r.get("voucher_no")
-    kind = {"sale": "Sales", "receipt": "Receipt"}.get(v["kind"], "Purchase")
+    kind = ops_tally.label(v["kind"]) or {"sale": "Sales", "receipt": "Receipt"}.get(v["kind"], "Purchase")
     return {"id": v["id"], "kind": kind,
             "ref_id": v["ref_id"], "remote_id": v["remote_id"], "status": v["status"],
             "voucher_no": vno, "error": v["last_error"], "xml": v["xml"],
@@ -136,6 +138,7 @@ async def push_state(order_ids=(), purchase_ids=(), stock_all=True):
     if stock_all:
         await send("stock", book.rows())
     await send_udhaar()
+    await send("ops", ops_api.ops_state())      # POs, returns, to pack
     for v in client.vouchers(5)[::-1]:
         await send("tally", voucher_json(v))
 
@@ -240,6 +243,9 @@ async def tally_retry_loop():
                     udhaar_api.payment_tally(res)
                     await send_udhaar()
                     continue
+                if ops_tally.record(res):          # a PO or a credit note
+                    await send("ops", ops_api.ops_state())
+                    continue
                 tbl = "orders" if res["kind"] == "sale" else "purchase"
                 db.run(f"UPDATE {tbl} SET tally_status = ?, tally_voucher = ?, "
                        "tally_error = ? WHERE id = ?", res["status"],
@@ -270,8 +276,10 @@ async def lifespan(app):
     asyncio.get_event_loop().run_in_executor(None, warm)
     HEALTH["tally"] = "up" if await client.up() else "down"
     task = asyncio.create_task(tally_retry_loop())
+    evening = asyncio.create_task(ops_summary.loop(deliver))   # daily summary
     yield
     task.cancel()
+    evening.cancel()
 
 
 app = FastAPI(title=config.NAME, lifespan=lifespan)
@@ -538,6 +546,7 @@ async def ws(socket: WebSocket):
 app.include_router(whatsapp.router)
 from . import udhaar_api  # noqa: E402  (desk udhaar and payment claims)
 app.include_router(udhaar_api.router)
+app.include_router(ops_api.router)        # POs, returns, dispatch, packing, expiry
 
 app.mount("/media/audio", StaticFiles(directory=config.AUDIO_DIR), name="audio")
 app.mount("/media/uploads", StaticFiles(directory=config.UPLOAD_DIR), name="uploads")

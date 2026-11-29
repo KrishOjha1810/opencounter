@@ -92,3 +92,74 @@ stockrow = {item_id, name, family, spoken, mrp, mrp_batch, base_unit, on_hand, r
             case_unit, case_size, avg_daily, reorder_point, low: bool, suggest_cases}
 payment claim = {id, party:{id,display}, amount, claimed_amount, mode: cash|upi|bank|cheque|null,
                  source: retailer|owner, state, flags:[str], text, created_at, receipt_no, tally_status}
+
+## app/ops (owner operations: POs, dispatch, returns, evening summary, expiry)
+Own tables (app/ops/schema.py, made by `db.init`, dropped on reset): `po`, `po_line`, `po_receipt`,
+`dispatch`, `return_req`, `damaged_move`, `stock_batch`, `purchase_expiry`, `ops_day`.
+Hooks into the core (small, named): `owner._handle` calls `ops.routes.owner(...)` first;
+`service.on_message` calls `ops.routes.retailer(...)` first; either returns replies or None (the
+line goes on as before). `owner` wraps each new purchase read-back in
+`routes.after_purchase_created` (PO check, printed expiry) and `confirm_purchase` appends
+`routes.after_purchase_confirmed` (expiry batches, PO received). `main.py` mounts `ops.api.router`,
+sends an `ops` WebSocket frame with every state push, and runs `ops.summary.loop(deliver)`.
+- **Purchase order**: "order bana do" / "Nestle ka order bana do" (also "PO bana do") makes one
+  `draft` per supplier from `book.low_items()` (suggested cases; items already on an open PO and
+  items without a known supplier are left out and said). Read-back "Shree Ganesh ko: ... Bhej doon?"
+  with buttons `po_yes:<id>`, `po_edit:<id>`, `po_cancel:<id>`. Voice edits while the draft is the
+  last question: "Maggi single 5 peti kar do", "Maggi special hata do" (another supplier's item is
+  refused, this supplier's new item is added, then read back again). Only on yes: PNG + PDF drawn
+  (`ops.docs.render_po`), sent as a WhatsApp document when `OC_WA_SUPPLIER_PHONES` has the supplier
+  and the channel is on (else the owner is told to forward the PDF), state `open`, a Tally
+  `Purchase Order` voucher through the outbox (kind `po`, REMOTEID `OC-PO-<ref>`). A second
+  "order bana do" while a draft is open re-reads that draft. States: draft, open, partial, closed,
+  cancelled.
+- **Supplier bill against the PO**: a new purchase (photo or voice) from a supplier with an open PO
+  gets one extra reply before the read-back: short, extra, rate change (over 2%). No open PO for that
+  supplier: said only when other POs are open. On confirm the goods are counted against that
+  supplier's open POs, oldest first: `partial` until everything came, then `closed`.
+- **Dispatch**: every billed (non-seed) order has `dispatch.state_of(id)`: `pending`, `dispatched`,
+  `delivered` (`order.dispatch` in the order JSON, null for unbilled). Owner: "Gupta ka maal nikal
+  gaya" (or bill number, or button `disp:<order id>`, several bills ask "kaunsa bill? / sab"); the
+  retailer gets the voice note "Aapka maal nikal gaya, bill 1013". Once only; unbilled orders are
+  refused with the reason. "Gupta ka maal pahunch gaya" marks delivered. "Aaj kya pack karna hai":
+  packing list as text and a PNG (cases and loose pieces per bill, plus the total pick per item).
+  Retailer "maal kab aayega" / "order kahan hai" (no item named): the true state.
+- **Returns**: retailer "do packet phate nikle" (`kind=damaged`) or "Surf ki ek peti wapas leni hai"
+  (`kind=return`) makes a `return_req` (one item, one bill). It asks for the item, the pack, the bill
+  (buttons `ret:<id>:bill:<order id>` when the item is on more than one bill) or the quantity, and
+  refuses an item never billed to that party or more than billed minus earlier returns. Complete
+  requests go to the owner with `rok:<id>:stock`, `rok:<id>:damaged`, `rno:<id>` (or "haan" /
+  "haan kharab mein" / "nahi"). Only on yes: a `return` stock move (or a `damaged_move`, not in
+  on_hand), `party.outstanding` minus the GST-inclusive credit, and a Tally `Credit Note`
+  (kind `credit_note`, REMOTEID `OC-CN-<ref>`, against the bill). Second taps change nothing.
+- **Evening summary**: at `OC_SUMMARY_AT` (default `21:00`, `off` to disable the clock) one voice
+  note to the owner: bills and sales today, udhaar added and collected, total outstanding (read
+  only), low items, pending returns, orders not dispatched or on the road. The day is claimed in
+  `ops_day` before sending, so a restart never sends twice. Collected comes from a `payment(s)`
+  table with `amount` and a time column if one exists, else from the morning snapshot.
+- **Expiry**: "Maggi 12 wala 5 peti aayi, expiry March 2027", or "expiry March 2027" while a
+  purchase is open, or "EXP 03/27" printed in a bill row. Month and year mean the end of that month.
+  Not exact ("3 mahine baad", "March" without a year, a past date): asked back. Two items and no
+  name: asked which. On confirm each such line becomes a `stock_batch`. Left per batch is worked
+  out from on_hand, first expiry first out (the stock book is unchanged). "Kya expire hone wala
+  hai": batches expiring within 60 days, with quantity.
+```
+GET  /api/pos  [po]   GET /api/pos/{id}   POST /api/pos/{id}/send   POST /api/pos/{id}/cancel
+GET  /api/returns [return]   POST /api/returns/{id}/approve {bucket: stock|damaged}
+POST /api/returns/{id}/reject
+POST /api/orders/{id}/dispatch   POST /api/orders/{id}/delivered
+GET  /api/packing  {orders:[{order_id, bill_no, party, lines:[{item_id, name, base_qty, pick}]}],
+                    items:[{item_id, name, base_qty, pick}], image_url}
+GET  /api/expiry?days=60  [{item_id, name, spoken, expiry, qty_base, qty, days}]
+POST /api/ops/summary/run {force?}   test hook; still once per day  to {sent, text}
+WS   frame "ops": {pos:[po], returns:[return], to_pack:{pending, on_road}}
+```
+po = {id, ref, state, supplier:{id,display}, has_phone, sent_via: whatsapp|owner|null, sent_at, total,
+      tally_status, image_url, pdf_url, lines:[{id, item_id, item_name, spoken, qty, unit, base_qty,
+      received, rate, amount}]}
+return = {id, ref, party:{id,display}, kind: damaged|return, state: asking|requested|approved|
+          rejected|cancelled, need, phrase, item_id, item_name, qty, unit, base_qty, bill_no,
+          credit_total, bucket: stock|damaged|null, credit_note, note, tally_status, created_at}
+Tally voucher kinds on the panel: Sales, Purchase, Purchase Order, Credit Note. The mock accepts
+`Purchase Order` only for a supplier ledger and not as an invoice, and `Credit Note` only for a
+customer ledger with an `Agst Ref` bill allocation.

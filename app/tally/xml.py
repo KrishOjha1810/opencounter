@@ -172,3 +172,63 @@ def receipt(company: str, date: str, ref: str, remote_id: str, party: str,
     v += _ledger(to, "Yes", -amount)
     v += "</VOUCHER>"
     return envelope(company, v)
+
+
+def purchase_order(company: str, date: str, ref: str, remote_id: str,
+                   supplier: str, lines: list, narration: str,
+                   due_date: str | None = None) -> str:
+    """Purchase Order to a supplier (no stock moves until the goods come).
+    Same signs as a Purchase; ISINVOICE No. Unverified against a real Tally."""
+    t = totals(lines)
+    v = ('<VOUCHER VCHTYPE="Purchase Order" ACTION="Create" '
+         f'OBJVIEW="Invoice Voucher View" REMOTEID="{esc(remote_id)}">'
+         f"<DATE>{date}</DATE><EFFECTIVEDATE>{date}</EFFECTIVEDATE>"
+         "<VOUCHERTYPENAME>Purchase Order</VOUCHERTYPENAME>"
+         f"<REFERENCE>{esc(ref)}</REFERENCE>"
+         f"<PARTYLEDGERNAME>{esc(supplier)}</PARTYLEDGERNAME>"
+         "<PERSISTEDVIEW>Invoice Voucher View</PERSISTEDVIEW>"
+         "<VCHENTRYMODE>Item Invoice</VCHENTRYMODE><ISINVOICE>No</ISINVOICE>"
+         f"<NARRATION>{esc(narration[:200])}</NARRATION>")
+    v += _ledger(supplier, "No", t["grand"], party=True)
+    v += _ledger(LEDGERS["cgst_in"], "Yes", -t["cgst"])
+    v += _ledger(LEDGERS["sgst_in"], "Yes", -t["sgst"])
+    if t["round"]:
+        v += _ledger(LEDGERS["round"], "Yes", -t["round"])
+    body = _inv_lines(lines, -1, LEDGERS["purchase"], "Yes")
+    if due_date:
+        body = body.replace("<BATCHALLOCATIONS.LIST>",
+                            f"<BATCHALLOCATIONS.LIST><ORDERNO>{esc(ref)}</ORDERNO>"
+                            f"<ORDERDUEDATE>{due_date}</ORDERDUEDATE>")
+    v += body + "</VOUCHER>"
+    return envelope(company, v)
+
+
+def credit_note(company: str, date: str, ref: str, remote_id: str, party: str,
+                against_bill: str, lines: list, narration: str) -> str:
+    """Credit Note for goods a retailer sent back (a sales return). The
+    reverse of a Sales invoice: party credited, items come back in, output
+    GST reversed, adjusted against the original bill."""
+    t = totals(lines)
+    v = ('<VOUCHER VCHTYPE="Credit Note" ACTION="Create" '
+         f'OBJVIEW="Invoice Voucher View" REMOTEID="{esc(remote_id)}">'
+         f"<DATE>{date}</DATE><EFFECTIVEDATE>{date}</EFFECTIVEDATE>"
+         "<VOUCHERTYPENAME>Credit Note</VOUCHERTYPENAME>"
+         f"<REFERENCE>{esc(ref)}</REFERENCE>"
+         f"<PARTYLEDGERNAME>{esc(party)}</PARTYLEDGERNAME>"
+         "<PERSISTEDVIEW>Invoice Voucher View</PERSISTEDVIEW>"
+         "<VCHENTRYMODE>Item Invoice</VCHENTRYMODE><ISINVOICE>Yes</ISINVOICE>"
+         f"<NARRATION>{esc(narration[:200])}</NARRATION>")
+    s = (f"<LEDGERENTRIES.LIST><LEDGERNAME>{esc(party)}</LEDGERNAME>"
+         "<ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE><ISPARTYLEDGER>Yes</ISPARTYLEDGER>"
+         f"<AMOUNT>{money(t['grand'])}</AMOUNT>"
+         f"<BILLALLOCATIONS.LIST><NAME>{esc(against_bill)}</NAME>"
+         f"<BILLTYPE>Agst Ref</BILLTYPE><AMOUNT>{money(t['grand'])}</AMOUNT>"
+         "</BILLALLOCATIONS.LIST></LEDGERENTRIES.LIST>")
+    v += s
+    v += _ledger(LEDGERS["cgst_out"], "Yes", -t["cgst"])
+    v += _ledger(LEDGERS["sgst_out"], "Yes", -t["sgst"])
+    if t["round"]:
+        v += _ledger(LEDGERS["round"], "Yes", -t["round"])
+    v += _inv_lines(lines, -1, LEDGERS["sales"], "Yes")
+    v += "</VOUCHER>"
+    return envelope(company, v)
