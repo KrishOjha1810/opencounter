@@ -269,3 +269,16 @@ def test_phone_mapping_from_env(monkeypatch):
     monkeypatch.delenv("OC_WA_PARTY_PHONES")
     db.init()
     assert db.one("SELECT phone FROM party WHERE id='gupta'")["phone"] == "+910000000101"
+
+
+def test_billed_order_sends_the_bill_pdf_as_a_document():
+    post(mock.inbound(GUPTA, text="Maggi teen packet"))
+    post(mock.inbound(GUPTA, button=ids_of(last_to(GUPTA))[0]))
+    o = current("gupta")
+    post(mock.inbound(GUPTA, button=(f"yes:{o['id']}", "Haan, sahi hai")))
+    docs = [s for s in to(GUPTA) if s["type"] == "document"]
+    assert len(docs) == 1
+    d = docs[0]["document"]
+    assert d["filename"] == f"Bill-{current('gupta')['bill_no']}.pdf"
+    assert "Aapka bill" in d["caption"]
+    assert mock.STATE["media"][d["id"]]["bytes"][:5] == b"%PDF-"

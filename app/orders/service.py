@@ -8,6 +8,7 @@ Flow (PLAN.md section 18.3, 18.4, 18.7):
   takes the stock out.
 Nothing is billed before a yes. Nobody swaps an item silently.
 """
+import re
 import json
 from datetime import datetime
 
@@ -417,6 +418,13 @@ async def on_message(pid: str, text: str, button: str | None = None,
     order = open_order(pid)
     text = (text or "").strip()
     bkind, bid = _button(button)
+    if not button and wants_bill(text) and not order:
+        last = db.one("SELECT id FROM orders WHERE party_id = ? AND state = "
+                      "'billed' ORDER BY billed_at DESC, id DESC LIMIT 1", pid)
+        if last:
+            return bill_copy(last["id"], again=True)
+        return [Reply("Abhi aapka koi bill nahi bana. Order bol dijiye.",
+                      "अभी आपका कोई बिल नहीं बना। ऑर्डर बोल दीजिए।", to=pid)]
     parsed_text = parse.parse_order(text, catalog.items()) if text else []
     items_named = [x for x in parsed_text if x.get("family")]
 
@@ -729,6 +737,30 @@ async def bill(order_id: int, actor: str, auto: bool = False) -> list:
                  f"बिल बन गया। नंबर {say.num_hi(bill_no)}, कुल "
                  f"{say.num_hi(o['total'])} रुपये। धन्यवाद!",
                  order_id=order_id, to=p["id"])]
+    out += bill_copy(order_id)
     from . import alerts
     out += alerts.after_sale([l["item_id"] for l in ls])
     return out
+
+
+def bill_copy(order_id: int, again: bool = False) -> list:
+    """The bill itself for the retailer: a picture in the chat and a PDF
+    on WhatsApp. Never blocks billing if drawing fails."""
+    from ..bills import invoice
+    o = refresh(order_id)
+    try:
+        png, pdf = invoice.render(order_id)
+    except Exception:
+        return []
+    head = "Yeh raha aapka bill" if again else "Aapka bill"
+    return [Reply(f"{head}: number {o['bill_no']}, kul Rs {say.rupees(o['total'])}.",
+                  image=png, document=pdf, order_id=order_id, to=o["party_id"])]
+
+
+BILL_ASK = re.compile(r"\b(bill|bil|invoice|parchi|parcha)\b.*\b(kaha+n?|kidhar|bhej\w*|"
+                      r"do|dijiye|dena|chahiye|nahi aaya|nahi mila|copy|dikha\w*)\b"
+                      r"|\b(bhej\w*|copy)\b.*\b(bill|bil|invoice|parchi)\b", re.I)
+
+
+def wants_bill(text: str) -> bool:
+    return bool(text) and bool(BILL_ASK.search(text))

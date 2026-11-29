@@ -167,7 +167,12 @@ def test_presenter_walkthrough(server, browser):
 
     # 3. Haan: bill made, voucher in Tally.
     confirm.get_by_role("button", name=re.compile("^Haan")).click()
-    expect(page.locator("#chat-order .msg.bot").last).to_contain_text("Bill ban gaya", timeout=SLOW)
+    expect(page.locator("#chat-order .msg.bot").last).to_contain_text("Aapka bill", timeout=SLOW)
+    expect(page.locator("#chat-order")).to_contain_text("Bill ban gaya")
+    # the bill itself arrives: a picture of the invoice and its PDF
+    expect(page.locator("#chat-order .msg.bot").last.locator("img")).to_have_count(1)
+    pdf = page.locator("#chat-order .msg.bot").last.locator("a.doc").get_attribute("href")
+    assert page.request.get(server + pdf).headers["content-type"] == "application/pdf"
     expect(page.locator("#chat-order .mbtns.live")).to_have_count(0)
     assert all_stale(page, "order")
     order = page.locator("#orders .entry").first
@@ -225,7 +230,7 @@ def test_presenter_walkthrough(server, browser):
 
     # Same desk on a phone.
     phone = open_page(browser, server, PHONE)
-    expect(phone.locator("#chat-order .msg.bot").last).to_contain_text("Bill ban gaya")
+    expect(phone.locator("#chat-order .msg.bot").last).to_contain_text("Aapka bill")
     no_side_scroll(phone)
     shot(phone, "07-done-390")
     phone.locator("#wrap-owner").scroll_into_view_if_needed()

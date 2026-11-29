@@ -180,6 +180,7 @@ svg { display: block; flex: none; }
 .msg .meta .tick { color: #8D887E; }
 .msg .meta .tick.read { color: var(--acc); }
 .msg.tapped .txt { font-weight: 500; }
+.msg .doc { display: inline-block; margin-top: 6px; font-size: .9em; color: var(--acc); font-weight: 500; text-decoration: underline; text-underline-offset: 3px; }
 
 /* voice note */
 .vn { display: flex; align-items: center; gap: 8px; min-width: 200px; padding: 2px 0; }

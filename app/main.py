@@ -31,12 +31,23 @@ def audio_url(name):
     return f"/media/audio/{name}" if name else None
 
 
+def bill_pdf(m: dict) -> str | None:
+    """A bill copy image has its PDF next to it in uploads."""
+    img = m["image"] or ""
+    if img.startswith("bill-") and img.endswith(".png"):
+        pdf = img[:-4] + ".pdf"
+        if (config.UPLOAD_DIR / pdf).exists():
+            return f"/media/uploads/{pdf}"
+    return None
+
+
 def msg_json(m: dict) -> dict:
     return {"id": m["id"], "line": m["line"], "sender": m["sender"],
             "direction": m["direction"], "kind": m["kind"], "text": m["text"],
             "audio_url": audio_url(m["audio"]),
             "image_url": f"/media/uploads/{m['image']}" if m["image"] else None,
             "buttons": json.loads(m["buttons"] or "[]"),
+            "document_url": bill_pdf(m),
             "order_id": m["order_id"], "purchase_id": m["purchase_id"],
             "created_at": m["created_at"], "transcript_ms": m["stt_ms"]}
 
@@ -143,7 +154,8 @@ async def deliver(replies: list, default_line: str, default_to: str, t0: float):
         line = r.line or default_line
         to = r.to or default_to
         audio = await asyncio.to_thread(tts.speak, r.hi) if r.hi else None
-        m = store(line, to, "out", "audio" if audio else "text", r.text, audio,
+        kind = "audio" if audio else "image" if r.image else "text"
+        m = store(line, to, "out", kind, r.text, audio, image=r.image,
                   buttons=r.buttons, order_id=r.order_id, purchase_id=r.purchase_id)
         await send("message", msg_json(m))
         await whatsapp.relay(line, to, r, audio)    # WhatsApp copy; no-op when off

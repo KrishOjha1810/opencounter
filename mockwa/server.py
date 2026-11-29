@@ -49,8 +49,8 @@ def validate(body: dict) -> str:
     if t == "text":
         b = (body.get("text") or {}).get("body") or ""
         return "" if 0 < len(b) <= 4096 else "text body must be 1 to 4096 characters"
-    if t == "audio":
-        return "" if (body.get("audio") or {}).get("id") in STATE["media"] else "unknown media id"
+    if t in ("audio", "document", "image"):
+        return "" if (body.get(t) or {}).get("id") in STATE["media"] else "unknown media id"
     if t != "interactive":
         return f"unsupported type {t}"
     it = body.get("interactive") or {}

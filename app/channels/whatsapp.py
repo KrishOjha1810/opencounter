@@ -301,12 +301,16 @@ async def _post_message(body: dict) -> dict:
 
 
 async def upload_audio(ogg: Path) -> str | None:
+    return await upload_media(ogg, "audio/ogg")
+
+
+async def upload_media(path: Path, mime: str) -> str | None:
     _, base = _base()
     try:
         async with _client(30) as c:
             res = await c.post(f"{base}/{config.WA_PHONE_ID}/media",
-                               data={"messaging_product": "whatsapp", "type": "audio/ogg"},
-                               files={"file": (ogg.name, ogg.read_bytes(), "audio/ogg")})
+                               data={"messaging_product": "whatsapp", "type": mime},
+                               files={"file": (path.name, path.read_bytes(), mime)})
     except httpx.HTTPError as e:
         log.warning("WhatsApp media upload failed: %s", type(e).__name__)
         return None
@@ -379,6 +383,21 @@ async def send_reply(phone: str, text: str, buttons: list | None = None,
     return res["ok"]
 
 
+async def send_document(phone: str, name: str, caption: str) -> bool:
+    """The bill PDF as a WhatsApp document, with the reply as its caption."""
+    path = config.UPLOAD_DIR / name
+    mid = await upload_media(path, "application/pdf") if path.exists() else None
+    if not mid:
+        return (await _post_message(build(phone, caption)))["ok"]
+    no = name.split("-")[1] if name.count("-") >= 2 else ""
+    res = await _post_message({"messaging_product": "whatsapp",
+                               "recipient_type": "individual",
+                               "to": phone.lstrip("+"), "type": "document",
+                               "document": {"id": mid, "caption": clip(caption, 1024),
+                                            "filename": f"Bill-{no or 'copy'}.pdf"}})
+    return res["ok"]
+
+
 async def relay(line: str, to: str | None, r: Reply, audio: str | None = None):
     """Called by main.deliver() for every reply. No-op when the channel is
     off or the recipient has never used WhatsApp. Never raises."""
@@ -387,7 +406,10 @@ async def relay(line: str, to: str | None, r: Reply, audio: str | None = None):
     try:
         phone = recipient(line, to)
         if phone and active(phone):
-            await send_reply(phone, r.text, r.buttons, audio)
+            if r.document:
+                await send_document(phone, r.document, r.text)
+            else:
+                await send_reply(phone, r.text, r.buttons, audio)
     except Exception:
         log.exception("WhatsApp relay failed")
 
