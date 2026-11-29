@@ -252,6 +252,7 @@ app = FastAPI(title=config.NAME, lifespan=lifespan)
 
 def health() -> dict:
     return {"stt": stt.STATUS["stt"], "tts": tts.STATUS["tts"],
+            "voice": tts.STATUS.get("engine", ""),
             "ocr": HEALTH["ocr"], "tally": HEALTH["tally"]}
 
 
