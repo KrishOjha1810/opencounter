@@ -1,0 +1,26 @@
+# Live link on a small Linux server (Oracle Always Free), with HTTPS.
+#   docker compose -f docker-compose.yml -f deploy/oracle/docker-compose.oracle.yml up -d --build
+# SITE_ADDRESS in .env: a hostname pointing at this server, e.g.
+#   SITE_ADDRESS=opencounter.duckdns.org   or   SITE_ADDRESS=1-2-3-4.sslip.io
+services:
+  app:
+    ports: !reset []              # only Caddy faces the internet
+    expose: ["8080"]
+    environment:
+      OC_TTS_ENGINE: ${OC_TTS_ENGINE:-kokoro}   # piper on a 1 GB box
+      OC_SUMMARY_AT: ${OC_SUMMARY_AT:-off}       # no evening note on a public demo
+  mocktally:
+    ports: !reset []              # the mock Tally stays private
+    expose: ["9000"]
+  caddy:
+    image: caddy:2.8.4
+    ports: ["80:80", "443:443"]
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?set SITE_ADDRESS in .env}
+    volumes:
+      - ./deploy/oracle/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    depends_on: [app]
+    restart: unless-stopped
+volumes:
+  caddy_data:
