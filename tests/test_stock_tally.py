@@ -5,6 +5,7 @@ import re
 import pytest
 
 from app import catalog, db
+from app.orders import service
 from app.stock import book
 from app.tally import client, xml
 
@@ -112,3 +113,10 @@ def test_tally_off_keeps_the_voucher_queued():
         return r
     r = asyncio.run(go())
     assert r["status"] == "queued"
+
+
+def test_rows_match_per_item_row():
+    asyncio.run(service.on_message("verma", "Parle-G bees wala ek peti"))
+    asyncio.run(service.on_message("verma", "haan"))
+    for r in book.rows():
+        assert r == book.row(catalog.by_id()[r["item_id"]])

@@ -1,7 +1,7 @@
 """Cached catalogue for the parser (items change only on reset)."""
 from . import db
 
-_cache = {"items": None}
+_cache = {"items": None, "by_id": None}
 
 
 def items() -> list:
@@ -11,8 +11,11 @@ def items() -> list:
 
 
 def by_id() -> dict:
-    return {i["id"]: i for i in items()}
+    if _cache["by_id"] is None:
+        _cache["by_id"] = {i["id"]: i for i in items()}
+    return _cache["by_id"]
 
 
 def reset():
     _cache["items"] = None
+    _cache["by_id"] = None
