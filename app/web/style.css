@@ -456,3 +456,43 @@ svg { display: block; flex: none; }
 .sheet.ops .doc { font-size: 14px; color: var(--acc); font-weight: 500; text-decoration: underline; text-underline-offset: 3px; }
 .sheet.ops .entry.att { box-shadow: inset 3px 0 0 var(--red); }
 .opsdisp { font-weight: 500; }
+
+/* ---------- who is who: the four places a message passes through ---------- */
+.flow {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0;
+  max-width: 1600px; margin: 0 auto; padding: 16px 24px 0; list-style: none;
+  counter-reset: none;
+}
+.flow li { position: relative; display: flex; gap: 10px; align-items: flex-start; padding-right: 22px; font-size: 14px; line-height: 1.35; color: var(--ink-2); }
+.flow li:not(:last-child)::after {
+  content: ""; position: absolute; right: 8px; top: 13px; width: 8px; height: 8px;
+  border-top: 2px solid var(--rule-2); border-right: 2px solid var(--rule-2); transform: rotate(45deg);
+}
+.flow b { color: var(--ink); font-weight: 600; }
+.flow i, .role-k i {
+  flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center;
+  font: 600 13px/1 var(--font); font-style: normal; background: var(--ink); color: #fff;
+}
+.role { padding: 0 2px 2px; border-bottom: 2px solid var(--rule-2); min-height: 74px; }
+.role-k { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 15.5px; }
+.role-k em {
+  font-style: normal; font-weight: 500; font-size: 12px; letter-spacing: .02em;
+  padding: 1px 7px; border-radius: 10px; background: var(--rule); color: var(--ink-2);
+}
+.role-s { margin-top: 4px; font-size: 13.5px; line-height: 1.4; color: var(--ink-2); }
+.role.wa { border-color: #25A366; }
+.role.wa i { background: #1F8A55; }
+.role.wa em { background: #DDF1E5; color: #17643F; }
+.role.app { border-color: var(--acc); }
+.role.app i { background: var(--acc); }
+.role.app em { background: var(--acc-tint); color: var(--acc-2); }
+.role.tally { border-color: #3D5A8A; }
+.role.tally i { background: #3D5A8A; }
+.role.tally em { background: #E1E7F1; color: #2C4470; }
+.side > .role { flex: none; }
+@media (min-width: 760px) and (max-width: 1359px) { .side > .role { grid-column: 1 / -1; } }
+@media (max-width: 759px) {
+  .flow { grid-template-columns: 1fr 1fr; gap: 10px 0; padding: 14px 16px 0; }
+  .flow li:nth-child(2)::after { display: none; }
+  .role { min-height: 0; }
+}
