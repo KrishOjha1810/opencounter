@@ -77,6 +77,8 @@ One page: two demo phones (Order line and Owner line), the order desk with each 
 - Speech to text: Oriserve Whisper-Hindi2Hinglish-Swift through faster-whisper (CTranslate2 int8), Roman Hinglish output.
 - Text to speech: Kokoro, in a separate process, with OpenCounter's own voice (a male blend of two Kokoro Hindi voices, set by `OC_KOKORO_VOICE`); Piper is the fallback. Replies are built twice from the same facts: Roman for the screen, Devanagari for the voice.
 - Understanding the order: deterministic parser (`app/nlu`) for numbers, fractions (dedh, dhai, sawa, paune, saadhe), trade units (peti, ladi, dozen, bora...), price-point words ("10 wala" is an MRP, not a quantity), brand misspellings, and in-message corrections. No language model decides an order.
+- Optional small LLM (`app/nlu/llm.py`), off unless a key is set. It is asked only when the rules cannot make sense of a message: a general question ("kal dukaan khuli hai?", "rate badha kya?"), small talk ("kaise ho bhaiya"), or an order in odd words. It may answer in one or two short Hinglish lines, or rephrase an order in plain words ("Maggi 12 wala 3 packet"), which then goes through the same parser, read-back and spoken "haan" as any other order. It never creates, changes or confirms an order or a bill, it only sees the item list with MRP and in-stock or not, it is told to say "malik se poochh ke batate hain" instead of guessing timings, rates or delivery, and a reply that claims a bill or a confirmed order is thrown away. Only the message text is sent (no audio, no phone numbers). Default provider is Google Gemini; on Gemini's free tier Google may use the text sent to improve its products, so a paid key or a local model (`OC_LLM_PROVIDER=openai` pointing at Ollama) avoids that. A rate limit (429), an error or a reply slower than 4 seconds falls back silently to the normal reply.
+- Speech that does not sound like a tape loop: fixed phrases (greeting, "kaunsa?", read-back opener and closer, bill done, thanks) have 2 to 4 wordings picked from the shop, order and turn, so a replay says the same thing (`OC_VARY=0` turns it off). Rupees are said the way shops say them ("barah sau pachpan", not "ek hazaar do sau pachpan"), and a variant question names the brand once.
 - Stock book: append-only moves; available = on hand minus reserved; reorder point = average daily sales x (lead + safety days).
 - Tally: Sales invoice, Purchase, Receipt, Purchase Order and Credit Note XML (new-style envelope) through an outbox that is idempotent by REMOTEID and retries when Tally is off. `mocktally/` imitates TallyPrime and rejects what Tally rejects (unknown party, item, ledger or unit, unbalanced totals, bad formats).
 
@@ -100,6 +102,14 @@ Tests: `.venv/bin/python -m pytest -q`
 | `OC_REMIND_ABOVE` | `1000` | "sabko yaad dila do" reminds parties owing more than this |
 | `OC_WA_SUPPLIER_PHONES` | unset | `ganesh=+91...,omsai=+91...`: suppliers who get the purchase order PDF on WhatsApp |
 | `OC_SUMMARY_AT` | `21:00` | local time of the owner's evening voice summary; `off` turns it off |
+| `OC_KOKORO_SPEED` | `1.1` | speaking speed of the Kokoro voice |
+| `OC_VARY` | `1` | say fixed replies in a few natural ways; `0` always uses the first wording |
+| `OC_LLM_PROVIDER` | `gemini` | optional LLM for messages the rules cannot read: `gemini`, `openai` (any OpenAI-compatible server: Groq, a local Ollama) or `anthropic` |
+| `GEMINI_API_KEY` | unset | turns the LLM on with Gemini (free key from Google AI Studio); also used by `OC_VISION=gemini` |
+| `OC_LLM_MODEL` | `gemini-2.5-flash` | model name, for example `gemini-2.5-flash-lite` |
+| `OC_LLM_BASE_URL`, `OC_LLM_KEY` | unset | for `openai`: base URL (for example `http://localhost:11434/v1`) and key, if the server needs one |
+| `ANTHROPIC_API_KEY` | unset | for `anthropic` (model default `claude-haiku-5-5`) |
+| `OC_LLM_TIMEOUT` | `4` | seconds before the LLM is given up on |
 
 ## Real WhatsApp
 Both lines also run over the official WhatsApp Cloud API: one number, the sender's phone picks the line, and every WhatsApp message and reply also shows live on the dashboard. Step by step setup on Meta's free test number: [docs/WHATSAPP.md](docs/WHATSAPP.md).

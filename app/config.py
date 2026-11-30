@@ -28,7 +28,10 @@ TTS_VOICE = os.environ.get("OC_TTS_VOICE", "")       # path to piper .onnx; "" =
 TTS_ENGINE = os.environ.get("OC_TTS_ENGINE", "kokoro")
 # OpenCounter's own voice: a blend of two Kokoro Hindi voices
 KOKORO_VOICE = os.environ.get("OC_KOKORO_VOICE", "hm_omega:0.6,hm_psi:0.4")
-KOKORO_SPEED = os.environ.get("OC_KOKORO_SPEED", "0.95")
+# a touch quicker than Kokoro's default; 0.95 sounded sleepy on the phone
+KOKORO_SPEED = os.environ.get("OC_KOKORO_SPEED", "1.1")
+# say the same thing in a few natural ways (tests turn this off for exact text)
+VARY = os.environ.get("OC_VARY", "1") == "1"
 MODELS = Path(os.environ.get("OC_MODELS", ROOT / "models"))
 
 # WhatsApp Cloud API (Meta). The channel is off unless token and phone id are set.
@@ -40,6 +43,19 @@ WA_GRAPH = os.environ.get("OC_WA_GRAPH", "https://graph.facebook.com/v21.0").rst
 
 VISION_PROVIDER =os.environ.get("OC_VISION", "local")  # local | gemini
 GEMINI_KEY = os.environ.get("GEMINI_API_KEY", "")
+
+# Optional small LLM for messages the rules cannot read (text only, never
+# orders or bills). Off unless the provider's key is set.
+# gemini (default, GEMINI_API_KEY) | openai (any OpenAI-compatible server,
+# e.g. Groq or a local Ollama: OC_LLM_BASE_URL + OC_LLM_KEY) | anthropic
+LLM_PROVIDER = os.environ.get("OC_LLM_PROVIDER", "gemini").lower()
+LLM_KEY = os.environ.get("OC_LLM_KEY", "")
+LLM_BASE_URL = os.environ.get("OC_LLM_BASE_URL", "").rstrip("/")
+ANTHROPIC_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
+LLM_MODEL = os.environ.get("OC_LLM_MODEL", "") or {
+    "gemini": "gemini-2.5-flash", "anthropic": "claude-haiku-5-5",
+}.get(LLM_PROVIDER, "llama-3.1-8b-instant")
+LLM_TIMEOUT = float(os.environ.get("OC_LLM_TIMEOUT", "4"))
 
 # Udhaar (credit) and payments
 # UPI id printed on the bill as a QR; the default is an obviously fake demo id.

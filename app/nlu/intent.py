@@ -21,11 +21,19 @@ YES_CORE = {"haan", "ha", "ji", "jee", "theek", "sahi", "ok", "okay", "yes",
 # "achha" alone is "I see", not "bill it"; with a real yes word it is fine
 ACK_ONLY = {"accha", "acha", "achha", "hmm", "hm", "hmmm"}
 YES_VERB_PAIRS = {("kar", "do"), ("bhej", "do"), ("kar", "dijiye"),
-                  ("bhej", "dijiye"), ("bana", "do"), ("de", "do")}
+                  ("bhej", "dijiye"), ("bana", "do"), ("de", "do"),
+                  # "book kar do", "likh lo", "order laga do" after a read-back
+                  ("book", "kar"), ("book", "karo"), ("buk", "kar"),
+                  ("buk", "karo"), ("likh", "lo"), ("likh", "do"),
+                  ("laga", "do"), ("lagaa", "do"), ("order", "lagao"),
+                  ("pakka", "karo"), ("pakka", "kar"), ("final", "karo"),
+                  ("book", "kardo"), ("buk", "kardo")}
 YES_FILL = {"hai", "bhaiya", "bhai", "sir", "dada", "please", "plz", "kar",
             "do", "bhej", "dijiye", "karo", "bhejo", "de", "bana", "sab",
             "ekdum", "bas", "to", "toh", "na", "hi", "bhi", "aap", "ye",
-            "yeh", "wo", "order", "jaldi", "abhi", "thik", "h", "sahab"} | ACK_ONLY
+            "yeh", "wo", "order", "jaldi", "abhi", "thik", "h", "sahab", "book",
+            "buk", "likh", "lo", "laga", "lagaa", "lagao", "pakka", "final",
+            "karna", "kardo"} | ACK_ONLY
 NO_WORDS = {"nahi", "no", "galat", "mat", "nope", "naa"}
 CANCEL_PHRASES = [("cancel",), ("rehne", "do"), ("mat", "bhejo"),
                   ("mat", "bhejna"), ("nahi", "chahiye"), ("order", "cancel")]

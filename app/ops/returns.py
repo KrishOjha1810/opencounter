@@ -261,7 +261,7 @@ def filed(r: dict) -> list:
               "note. Wapas lein?" + ("" if sole or not owner else
                                      " (Pichhle sawaal ke liye uska button dabaiye.)"),
               f"{say.party_hi(p['id'], p['spoken'])} ने {say.item_hi(it['id'])} {q_hi} वापस "
-              f"करने को कहा है, {say.num_hi(r['credit_total'])} रुपये। वापस लें?",
+              f"करने को कहा है, {say.money_hi(r['credit_total'])} रुपये। वापस लें?",
               [{"id": f"rok:{r['id']}:stock", "label": "Haan, stock mein"},
                {"id": f"rok:{r['id']}:damaged", "label": "Haan, kharab maal"},
                {"id": f"rno:{r['id']}", "label": "Nahi"}],
@@ -399,11 +399,11 @@ async def approve(rid: int, bucket: str, actor: str) -> list:
         "Tally band hai, credit note queue mein hai."
     return [Reply(f"Wapsi pakki ({r['ref']}): {it['spoken']} {q_ro} {where}. {p['display']} ke "
                   f"khate se Rs {say.rupees(r['credit_total'])} kam. {tally_ro}",
-                  f"वापसी पक्की। खाते से {say.num_hi(r['credit_total'])} रुपये कम किए।",
+                  f"वापसी पक्की। खाते से {say.money_hi(r['credit_total'])} रुपये कम किए।",
                   line="owner", to=actor),
             Reply(f"Malik ne wapsi maan li: {it['spoken']} {q_ro}. Aapke khate se Rs "
                   f"{say.rupees(r['credit_total'])} kam kar diye (credit note {cn}).",
-                  f"मालिक ने वापसी मान ली। आपके खाते से {say.num_hi(r['credit_total'])} रुपये कम "
+                  f"मालिक ने वापसी मान ली। आपके खाते से {say.money_hi(r['credit_total'])} रुपये कम "
                   "कर दिए।", to=r["party_id"])]
 
 

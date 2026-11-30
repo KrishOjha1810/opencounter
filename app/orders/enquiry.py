@@ -111,10 +111,10 @@ def _rate_parts(it: dict) -> tuple[str, str]:
     if csize > 1:
         case_rate = with_gst * csize
         ro += f" ({cword} {say.rupees(case_rate)})"
-        hi += (f", एक {say.unit_hi(cword)} {say.num_hi(int(round(case_rate)))} "
+        hi += (f", एक {say.unit_hi(cword)} {say.money_hi(case_rate)} "
                "रुपये, जीएसटी के साथ")
     else:
-        hi += f", {say.num_hi(int(round(with_gst)))} रुपये जीएसटी के साथ"
+        hi += f", {say.money_hi(with_gst)} रुपये जीएसटी के साथ"
     return ro, hi
 
 
@@ -137,7 +137,8 @@ def answer(pid: str, clause: dict, order: dict | None) -> list:
         if unknown:
             name = " ".join(unknown[:3])
             return [Reply(f"{who_ro}'{name}' hamare paas nahi milta.",
-                          f"{who_hi}यह चीज़ हमारे पास नहीं मिलती।", to=pid)]
+                          f"{who_hi}यह चीज़ हमारे पास नहीं मिलती।", to=pid,
+                          unsure=True)]
         what = {"rate": "rate", "stock": "stock", "arrive": "maal"}[clause["kind"]]
         return [Reply(f"Kis cheez ka {what}? Naam boliye, jaise 'Maggi ka rate'.",
                       "किस चीज़ का? नाम बोलिए, जैसे मैगी का रेट।", to=pid)]

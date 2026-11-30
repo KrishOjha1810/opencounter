@@ -21,6 +21,15 @@ services:
       OC_WA_GRAPH: ${OC_WA_GRAPH:-https://graph.facebook.com/v21.0}
       OC_WA_PARTY_PHONES: ${OC_WA_PARTY_PHONES:-}
       OC_WA_OWNER_PHONES: ${OC_WA_OWNER_PHONES:-}
+      # Voice, and the optional LLM (off while GEMINI_API_KEY is empty)
+      OC_KOKORO_SPEED: ${OC_KOKORO_SPEED:-1.1}
+      OC_VARY: ${OC_VARY:-1}
+      OC_LLM_PROVIDER: ${OC_LLM_PROVIDER:-gemini}
+      OC_LLM_MODEL: ${OC_LLM_MODEL:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      OC_LLM_BASE_URL: ${OC_LLM_BASE_URL:-}
+      OC_LLM_KEY: ${OC_LLM_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
     depends_on:
       mocktally:
         condition: service_started
