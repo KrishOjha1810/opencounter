@@ -17,7 +17,7 @@ from . import auth, catalog, config, db, samples
 from .channels import whatsapp
 from .ops import api as ops_api, dispatch as ops_dispatch, summary as ops_summary
 from .ops import tallyops as ops_tally
-from .orders import owner, service, state, vocab
+from .orders import nudge, owner, service, state, vocab
 from .orders.reply import Reply
 from .speech import stt, tts
 from .stock import book
@@ -288,9 +288,11 @@ async def lifespan(app):
     HEALTH["tally"] = "up" if await client.up() else "down"
     task = asyncio.create_task(tally_retry_loop())
     evening = asyncio.create_task(ops_summary.loop(deliver))   # daily summary
+    morning = asyncio.create_task(nudge.loop(deliver))         # restock reminders
     yield
     task.cancel()
     evening.cancel()
+    morning.cancel()
 
 
 app = FastAPI(title=config.NAME, lifespan=lifespan)
@@ -573,6 +575,15 @@ async def tally_mode(body: dict):
     await send("health", health())
     await send("tally", {"mode": mode})
     return {"mode": mode}
+
+
+@app.post("/api/nudges/run")
+async def run_nudges():
+    """Send due restock reminders now (owner only, see auth.OWNER_ONLY)."""
+    replies = nudge.run_now()
+    for r in replies:
+        await deliver([r], "order", r.to, time.time())
+    return {"sent": [{"to": r.to, "text": r.text} for r in replies]}
 
 
 @app.post("/api/demo/reset")

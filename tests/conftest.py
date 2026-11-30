@@ -10,6 +10,7 @@ os.environ.setdefault("OC_DATA", _tmp)
 os.environ.setdefault("OC_DB", str(Path(_tmp) / "test.db"))
 os.environ.setdefault("OC_TALLY_URL", "inproc")
 os.environ["OC_VARY"] = "0"            # exact reply text in tests
+os.environ["OC_NUDGE_AT"] = "off"      # no restock reminders from the app loop
 for _k in ("GEMINI_API_KEY", "OC_LLM_KEY", "ANTHROPIC_API_KEY"):
     os.environ[_k] = ""                  # never call out from tests
 
