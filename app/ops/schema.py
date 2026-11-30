@@ -39,6 +39,9 @@ CREATE TABLE IF NOT EXISTS purchase_expiry(
 CREATE TABLE IF NOT EXISTS ops_day(
   day TEXT PRIMARY KEY, outstanding_open REAL, summary_sent_at TEXT,
   summary_text TEXT);
+CREATE INDEX IF NOT EXISTS ix_po_line_po ON po_line(po_id);
+CREATE INDEX IF NOT EXISTS ix_return_req_order ON return_req(order_id);
+CREATE INDEX IF NOT EXISTS ix_stock_batch_item ON stock_batch(item_id);
 """
 
 # Sample batches so "kya expire hone wala hai" has an answer in the demo.
