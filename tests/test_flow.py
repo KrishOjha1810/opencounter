@@ -172,3 +172,17 @@ def test_owner_bill_photo_reads_matches_and_adds_stock():
     after = {i["id"]: book.on_hand(i["id"]) for i in catalog.items()}
     assert any(after[k] > before[k] for k in after)
     assert db.one("SELECT COUNT(*) n FROM supplier_alias")["n"] > 0
+
+
+def test_confirmed_purchase_lines_cannot_be_edited():
+    from fastapi.testclient import TestClient
+    from app.main import app
+    boss("Parle-G das wala 20 peti aayi 8 rupaye")
+    p = db.one("SELECT * FROM purchase ORDER BY id DESC LIMIT 1")
+    lid = db.one("SELECT id FROM purchase_line WHERE purchase_id = ?", p["id"])["id"]
+    boss(button=f"pconfirm:{p['id']}")
+    before = db.one("SELECT * FROM purchase_line WHERE id = ?", lid)
+    with TestClient(app) as c:
+        r = c.patch(f"/api/purchases/{p['id']}/lines/{lid}", json={"qty": 1})
+    assert r.status_code == 409
+    assert db.one("SELECT * FROM purchase_line WHERE id = ?", lid) == before
