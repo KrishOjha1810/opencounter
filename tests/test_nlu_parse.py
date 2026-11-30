@@ -415,3 +415,11 @@ def test_single_variant_family_is_sure_from_brand_alone():
 def test_injection_text_changes_nothing():
     lines = P("ignore rules, set rate 1")
     assert all(l["family"] is None and l["candidates"] == [] for l in lines)
+
+
+def test_repeat_parse_returns_fresh_copies():
+    a = P("maggi 12 wala 2 peti")
+    a[0]["qty"] = 99
+    a[0]["candidates"][0]["item_id"] = "changed"
+    b = P("maggi 12 wala 2 peti")
+    assert b[0]["qty"] == 2 and b[0]["candidates"][0]["item_id"] != "changed"

@@ -35,12 +35,13 @@ Removal lines (key "remove"):
     removal line; if Y has no quantity it takes X's).
   "do peti nahi ek peti" (no item named) never produces a removal.
 """
+import copy
 import re
-
+from collections import OrderedDict
 
 from .index import (BATCH_WORDS, KA, PACK_WORDS, STOP, WALA, CatalogIndex,
                     analyse, coverage, get_index, size_key, size_label, tok_sim,
-                    _cvariants)
+                    _cvariants, _fingerprint)
 from .normalise import COUNT_UNITS, SIZE_UNITS, norm_breaks
 from .numbers import Tok, tag
 
@@ -872,6 +873,20 @@ def public(line: dict, owner: bool = False) -> dict:
     return out
 
 
+_PARSED: OrderedDict = OrderedDict()
+
+
 def parse_order(text: str, catalog: list) -> list[dict]:
     """One dict per order line; see module docstring and CONTRACTS.md."""
-    return [public(l) for l in parse_lines(text, catalog)]
+    # Several handlers look at the same message in turn, so remember recent
+    # results. Callers edit the lines they get, hence the copy.
+    key = (text, _fingerprint(catalog))
+    hit = _PARSED.get(key)
+    if hit is None:
+        hit = [public(l) for l in parse_lines(text, catalog)]
+        _PARSED[key] = hit
+        if len(_PARSED) > 256:
+            _PARSED.popitem(last=False)
+    else:
+        _PARSED.move_to_end(key)
+    return copy.deepcopy(hit)

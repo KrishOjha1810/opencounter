@@ -1,6 +1,6 @@
 """The Owner line: what came in (voice or the supplier's bill photo), what
 is left, what is running out, and approvals. Only allowlisted staff phones
-reach this line (PLAN.md 18.2, 18.6)."""
+reach this line."""
 import json
 from datetime import datetime
 
@@ -341,7 +341,6 @@ def low_answer() -> Reply:
     if not low:
         return Reply("Abhi kuch khatam nahi ho raha.", "अभी कुछ खत्म नहीं हो रहा।",
                      line="owner")
-    cat = catalog.by_id()
     low.sort(key=lambda r: r["available"] / max(r["avg_daily"], 0.01))
     ro = [f"{r['spoken']} ({r['suggest_cases']} {r['case_unit']})" for r in low[:6]]
     hi = [f"{say.item_hi(r['item_id'])} {say.num_hi(r['suggest_cases'])} "

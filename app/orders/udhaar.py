@@ -26,6 +26,7 @@ from ..nlu.normalise import norm
 from ..seed import data
 from ..speech import say
 from . import state
+from .alerts import owner_phone
 from .reply import Reply
 
 DUP_MINUTES = 10           # same amount again inside this: ask, do not count twice
@@ -56,11 +57,6 @@ def _now() -> datetime:
 
 def party(pid: str):
     return db.one("SELECT * FROM party WHERE id = ?", pid)
-
-
-def owner_phone():
-    r = db.one("SELECT phone FROM staff WHERE role = 'owner' LIMIT 1")
-    return r["phone"] if r else None
 
 
 def is_owner(phone: str) -> bool:

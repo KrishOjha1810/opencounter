@@ -9,6 +9,7 @@ from ..nlu import enquiry as nlu_enq
 from ..nlu.parse import parse_order
 from ..speech import say
 from ..stock import book
+from .alerts import owner_phone
 from .reply import Reply
 
 MAX_ITEMS = 3
@@ -55,7 +56,6 @@ def split(pid: str, text: str, order: dict | None) -> tuple[list, str] | None:
     for c in asks:
         out += answer(pid, c, order)
     if (absorbed or any(_orderish(c["text"]) for c in asks)) and not rest:
-        p = db.one("SELECT spoken FROM party WHERE id = ?", pid) or {}
         out.append(Reply("Order karna ho to poora boliye, jaise 'Maggi 12 wala "
                          "2 peti bhejo'.",
                          "ऑर्डर करना हो तो पूरा बोलिए, जैसे मैगी बारह वाला दो पेटी भेजो।",
@@ -166,14 +166,14 @@ def answer(pid: str, clause: dict, order: dict | None) -> list:
     out = [Reply(who_ro + "; ".join(ro) + ".", who_hi + "। ".join(hi) + "।",
                  to=pid)]
     if owner_ask:
-        owner = db.one("SELECT phone FROM staff WHERE role = 'owner' LIMIT 1")
+        owner = owner_phone()
         if owner and p:
             names = ", ".join(it["spoken"] for it in owner_ask)
             out.append(Reply(f"{p['display']} poochh rahe hain: {names} kab "
                              "aayega? (abhi khatam)",
                              f"{say.party_hi(pid, p['spoken'])} पूछ रहे हैं, माल "
                              "कब आएगा? अभी खत्म है।",
-                             line="owner", to=owner["phone"]))
+                             line="owner", to=owner))
     db.event("enquiry", {"party": pid, "kind": kind, "items": ids,
                          "text": clause["text"]})
     return out

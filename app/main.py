@@ -9,7 +9,6 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile, WebSocket
-from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.websockets import WebSocketDisconnect
 
@@ -131,6 +130,8 @@ async def send(type_: str, data):
 
 
 async def push_state(order_ids=(), purchase_ids=(), stock_all=True):
+    if not CLIENTS:
+        return              # nobody is watching: skip building the frames
     for oid in dict.fromkeys(i for i in order_ids if i):
         await send("order", order_json(oid))
     for pid in dict.fromkeys(i for i in purchase_ids if i):
@@ -465,6 +466,9 @@ async def patch_purchase_line(pid: int, lid: int, body: dict):
     l = db.one("SELECT * FROM purchase_line WHERE id = ? AND purchase_id = ?", lid, pid)
     if not l:
         raise HTTPException(404)
+    # stock and Tally were written on confirm; a later edit would not reach them
+    if db.one("SELECT state FROM purchase WHERE id = ?", pid)["state"] != "reviewing":
+        raise HTTPException(409, "not reviewing")
     cat = catalog.by_id()
     l["candidates"] = json.loads(l["candidates"] or "[]")
     l["options"] = None

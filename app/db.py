@@ -74,6 +74,16 @@ CREATE TABLE IF NOT EXISTS event(
   id INTEGER PRIMARY KEY, order_id INTEGER, purchase_id INTEGER,
   type TEXT, payload TEXT, at TEXT);
 CREATE TABLE IF NOT EXISTS counter(name TEXT PRIMARY KEY, value INTEGER);
+CREATE INDEX IF NOT EXISTS ix_orders_party ON orders(party_id, state);
+CREATE INDEX IF NOT EXISTS ix_orders_state ON orders(state);
+CREATE INDEX IF NOT EXISTS ix_order_line_order ON order_line(order_id);
+CREATE INDEX IF NOT EXISTS ix_order_line_item ON order_line(item_id);
+CREATE INDEX IF NOT EXISTS ix_stock_move_item ON stock_move(item_id, kind);
+CREATE INDEX IF NOT EXISTS ix_reservation_item ON reservation(item_id, status);
+CREATE INDEX IF NOT EXISTS ix_reservation_order ON reservation(order_id);
+CREATE INDEX IF NOT EXISTS ix_purchase_line_purchase ON purchase_line(purchase_id);
+CREATE INDEX IF NOT EXISTS ix_message_chat ON message(line, sender);
+CREATE INDEX IF NOT EXISTS ix_tally_outbox_status ON tally_outbox(status);
 """
 
 # Udhaar and payments (app/orders/udhaar.py). A payment row is a CLAIM until
@@ -88,6 +98,7 @@ CREATE TABLE IF NOT EXISTS payment(
 CREATE TABLE IF NOT EXISTS udhaar_reminder(
   id INTEGER PRIMARY KEY, batch TEXT, party_id TEXT, amount REAL, day TEXT,
   state TEXT, created_by TEXT, created_at TEXT, UNIQUE(party_id, day, state));
+CREATE INDEX IF NOT EXISTS ix_payment_party ON payment(party_id, state);
 """
 UDHAAR_TABLES = ("payment", "udhaar_reminder")
 
@@ -114,6 +125,9 @@ CREATE TABLE IF NOT EXISTS party_word(
 CREATE TABLE IF NOT EXISTS word_seen(
   line_id INTEGER PRIMARY KEY, order_id INTEGER, party_id TEXT, phrase TEXT,
   item_id TEXT, source TEXT, changed INTEGER DEFAULT 0);
+CREATE INDEX IF NOT EXISTS ix_scheme_line_order ON scheme_line(order_id);
+CREATE INDEX IF NOT EXISTS ix_suggestion_order ON suggestion(order_id);
+CREATE INDEX IF NOT EXISTS ix_word_seen_order ON word_seen(order_id);
 """
 SMARTS_TABLES = ["scheme", "scheme_line", "scheme_hint", "suggestion",
                  "party_word", "word_seen"]

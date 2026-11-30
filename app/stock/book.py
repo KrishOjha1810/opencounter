@@ -7,7 +7,7 @@ available = on_hand - reserved
 import math
 from datetime import datetime, timedelta
 
-from .. import db
+from .. import catalog, db
 
 WINDOW_DAYS = 28
 
@@ -76,10 +76,11 @@ def case_of(it: dict) -> tuple:
     return word, units[word]
 
 
-def row(it: dict) -> dict:
-    oh, rs = on_hand(it["id"]), reserved(it["id"])
+def row(it: dict, oh=None, rs=None, sold=None) -> dict:
+    if oh is None:
+        oh, rs, sold = on_hand(it["id"]), reserved(it["id"]), sold_since(it["id"])
     av = oh - rs
-    avg = sold_since(it["id"]) / WINDOW_DAYS
+    avg = sold / WINDOW_DAYS
     rop = avg * (it.get("lead_days", 2) + it.get("safety_days", 2))
     cword, csize = case_of(it)
     low = av <= rop and avg > 0 or av <= 0
@@ -96,7 +97,19 @@ def row(it: dict) -> dict:
 
 
 def rows() -> list:
-    return [row(it) for it in db.items()]
+    """Every item's row, from three grouped queries instead of three per item."""
+    since = (datetime.now() - timedelta(days=WINDOW_DAYS)).isoformat()
+    oh = _sums("SELECT item_id, SUM(qty_base) AS n FROM stock_move GROUP BY item_id")
+    rs = _sums("SELECT item_id, SUM(qty_base) AS n FROM reservation WHERE "
+               "status = 'active' GROUP BY item_id")
+    sold = _sums("SELECT item_id, -SUM(qty_base) AS n FROM stock_move WHERE "
+                 "kind = 'sale' AND at >= ? GROUP BY item_id", since)
+    return [row(it, oh.get(it["id"], 0), rs.get(it["id"], 0),
+                sold.get(it["id"], 0)) for it in catalog.items()]
+
+
+def _sums(sql: str, *args) -> dict:
+    return {r["item_id"]: r["n"] for r in db.q(sql, *args) if r["n"] is not None}
 
 
 def low_items() -> list:

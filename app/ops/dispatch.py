@@ -250,7 +250,6 @@ def packing_replies(phone: str) -> list:
 
 def eta(pid: str) -> Reply:
     """'Maal kab aayega': the true state of his latest orders."""
-    p = db.one("SELECT * FROM party WHERE id = ?", pid)
     pend = billed_orders(pid, "pending")
     road = billed_orders(pid, "dispatched")
     if road:
@@ -294,8 +293,12 @@ def eta(pid: str) -> Reply:
 
 
 def undelivered() -> dict:
-    return {"pending": len(billed_orders(None, "pending")),
-            "on_road": len(billed_orders(None, "dispatched"))}
+    def count(cond: str) -> int:
+        return db.one("SELECT COUNT(*) AS n FROM orders o LEFT JOIN dispatch d ON "
+                      f"d.order_id = o.id WHERE o.state = 'billed' AND o.{LIVE} "
+                      f"AND {cond}")["n"]
+    return {"pending": count("d.order_id IS NULL"),
+            "on_road": count("d.state = 'dispatched'")}
 
 
 def names_said(text: str) -> bool:

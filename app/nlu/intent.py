@@ -1,4 +1,4 @@
-"""Message intent and the confirm lexicon (PLAN 17.6).
+"""Message intent and the confirm lexicon.
 
 classify(text) -> "order" | "repeat" | "greeting" | "balance" | "other"
 is_yes / is_no / is_cancel: a message with any item, number or unit token
