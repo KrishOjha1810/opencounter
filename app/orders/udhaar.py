@@ -80,13 +80,13 @@ def owes(outstanding: float, owner: bool = False) -> tuple:
     ("aapka Rs X jama hai" to the retailer, "Rs X advance jama" to the owner)."""
     o = outstanding or 0
     if o > 0.5:
-        return f"baaki {rs(o)}", f"बाकी {say.num_hi(round(o))} रुपये"
+        return f"baaki {rs(o)}", f"बाकी {say.money_hi(round(o))} रुपये"
     if o < -0.5:
         if owner:
             return (f"{rs(o)} advance jama",
-                    f"{say.num_hi(round(-o))} रुपये एडवांस जमा")
+                    f"{say.money_hi(round(-o))} रुपये एडवांस जमा")
         return (f"aapka {rs(o)} jama hai",
-                f"आपका {say.num_hi(round(-o))} रुपये जमा है")
+                f"आपका {say.money_hi(round(-o))} रुपये जमा है")
     return "koi baaki nahi", "कोई बाकी नहीं"
 
 
@@ -156,10 +156,10 @@ def _history_words(pid: str) -> tuple:
         d_ro, d_hi = _day(r["at"])
         if r["kind"] == "bill":
             ro.append(f"bill {r['bill_no']} {rs(r['total'])} ({d_ro})")
-            hi.append(f"{d_hi} बिल {say.num_hi(round(r['total']))} रुपये")
+            hi.append(f"{d_hi} बिल {say.money_hi(round(r['total']))} रुपये")
         else:
             ro.append(f"payment {rs(r['amount'])} mila ({d_ro})")
-            hi.append(f"{d_hi} {say.num_hi(round(r['amount']))} रुपये मिले")
+            hi.append(f"{d_hi} {say.money_hi(round(r['amount']))} रुपये मिले")
     return ro, hi
 
 
@@ -183,7 +183,7 @@ def balance_reply(p: dict, to: str | None = None, line: str = "order") -> Reply:
         ro += (f" Limit {rs(p['credit_limit'])}, abhi {rs(max(room, 0))} ka maal "
                "aur udhaar par le sakte hain." if room > 0 else
                f" Limit {rs(p['credit_limit'])} poori ho gayi hai.")
-        hi += (f" अभी {say.num_hi(round(max(room, 0)))} रुपये का माल और उधार पर "
+        hi += (f" अभी {say.money_hi(max(room, 0))} रुपये का माल और उधार पर "
                "ले सकते हैं।" if room > 0 else " उधार की लिमिट पूरी हो गई है।")
     h_ro, h_hi = _history_words(p["id"])
     if h_ro:
@@ -192,7 +192,7 @@ def balance_reply(p: dict, to: str | None = None, line: str = "order") -> Reply:
     pend = pending_total(p["id"])
     if pend:
         ro += f" {rs(pend)} ka payment malik confirm karenge, tab ghatega."
-        hi += f" {say.num_hi(round(pend))} रुपये का पेमेंट मालिक कन्फ़र्म करेंगे।"
+        hi += f" {say.money_hi(round(pend))} रुपये का पेमेंट मालिक कन्फ़र्म करेंगे।"
     return Reply(ro, hi, line=line, to=to or p["id"])
 
 
@@ -286,7 +286,7 @@ def notify_owner(pay_id: int) -> Reply:
         ro = (f"{p['display']} kehte hain {rs(pay['amount'])}{mode_ro} bheje "
               f"('{said[:80]}'). Abhi {b_ro}.")
         hi = (f"{say.party_hi(p['id'], p['spoken'])} कहते हैं "
-              f"{say.num_hi(round(pay['amount']))} रुपये{mode_hi} भेजे। "
+              f"{say.money_hi(round(pay['amount']))} रुपये{mode_hi} भेजे। "
               f"अभी {b_hi}।")
         if pay["flags"]:
             ro += " Dhyan dein: " + "; ".join(pay["flags"]) + "."
@@ -340,7 +340,7 @@ def _with_amount(p, amount, mode, text, audio, pay_id: int | None = None) -> lis
         return [Reply(f"Aapne {mins} minute pehle bhi {rs(amount)} ka bataya tha. "
                       "Yeh naya payment hai, ya wahi?",
                       f"आपने {say.num_hi(mins)} मिनट पहले भी "
-                      f"{say.num_hi(round(amount))} रुपये का बताया था। यह नया "
+                      f"{say.money_hi(round(amount))} रुपये का बताया था। यह नया "
                       "पेमेंट है, या वही?",
                       [{"id": f"udup:{pay_id}:new", "label": "Naya payment hai"},
                        {"id": f"udup:{pay_id}:same", "label": "Wahi tha"}],
@@ -502,10 +502,10 @@ async def confirm(pay_id: int, actor: str, amount_paise: int | None = None) -> l
     _done_if(owner_phone(), pay_id)
     return [
         Reply(f"Jama kiya: {p['display']} se {rs(pay['amount'])}. Ab {o_ro}. {tally}",
-              f"जमा किया, {say.num_hi(round(pay['amount']))} रुपये। अब {o_hi}।",
+              f"जमा किया, {say.money_hi(round(pay['amount']))} रुपये। अब {o_hi}।",
               line="owner"),
         Reply(f"{rs(pay['amount'])} mil gaye, ab {b_ro}. Dhanyavaad!",
-              f"{say.num_hi(round(pay['amount']))} रुपये मिल गए, अब {b_hi}। धन्यवाद!",
+              f"{say.money_hi(round(pay['amount']))} रुपये मिल गए, अब {b_hi}। धन्यवाद!",
               to=p["id"]),
     ]
 
@@ -525,7 +525,7 @@ def reject(pay_id: int, actor: str) -> list:
                  "ठीक है, बाकी नहीं बदला।", line="owner")]
     if pay["source"] == "retailer":
         amt_ro = f"{rs(pay['amount'])} " if pay["amount"] else "payment "
-        amt_hi = f"{say.num_hi(round(pay['amount']))} रुपये " if pay["amount"] else "पेमेंट "
+        amt_hi = f"{say.money_hi(round(pay['amount']))} रुपये " if pay["amount"] else "पेमेंट "
         out.append(Reply(f"Malik ko abhi {amt_ro}nahi mila. Ek baar check karke "
                          "bataiye, ya UPI ka screenshot bhej dijiye.",
                          f"मालिक को अभी {amt_hi}नहीं मिला। एक बार चेक करके बताइए।",
@@ -556,7 +556,7 @@ def readback(pay_id: int, phone: str) -> list:
     b_ro, _ = owes(p["outstanding"], owner=True)
     ro = (f"{p['display']} se {rs(pay['amount'])}{mode_ro} mile, sahi? Haan kehne par "
           f"{b_ro} se ab {a_ro} ho jayega.")
-    hi = (f"{say.party_hi(p['id'], p['spoken'])} से {say.num_hi(round(pay['amount']))} "
+    hi = (f"{say.party_hi(p['id'], p['spoken'])} से {say.money_hi(pay['amount'])} "
           f"रुपये{mode_hi} मिले, सही? हां कहने पर अब {a_hi} हो जाएगा।")
     if pay["flags"]:
         ro += " Dhyan dein: " + "; ".join(pay["flags"]) + "."
@@ -607,13 +607,13 @@ def list_answer(top: bool = False) -> Reply:
         return Reply(f"Sabse zyada udhaar {p['display']} ka: {rs(p['outstanding'])} "
                      f"(limit {rs(p['credit_limit'])}).",
                      f"सबसे ज़्यादा उधार {say.party_hi(p['id'], p['spoken'])} का, "
-                     f"{say.num_hi(round(p['outstanding']))} रुपये।", line="owner")
+                     f"{say.money_hi(round(p['outstanding']))} रुपये।", line="owner")
     total = sum(r["outstanding"] for r in rows)
     ro = ", ".join(f"{r['display']} {rs(r['outstanding'])}" for r in rows)
     hi = ", ".join(f"{say.party_hi(r['id'], r['spoken'])} "
                    f"{say.num_hi(round(r['outstanding']))}" for r in rows)
     out_ro = f"Lena hai: {ro}. Kul {rs(total)}."
-    out_hi = f"लेना है: {hi}। कुल {say.num_hi(round(total))} रुपये।"
+    out_hi = f"लेना है: {hi}। कुल {say.money_hi(round(total))} रुपये।"
     n = db.one("SELECT COUNT(*) AS n FROM payment WHERE state = 'pending'")["n"]
     if n:
         out_ro += f" {n} payment aapke confirm karne ko."
@@ -719,7 +719,7 @@ def remind_send(phone: str, token: str) -> list:
             f"{rs(p['outstanding'])} baaki hai. Suvidha ho to UPI {_vpa_words()} par "
             "bhej dijiye, ya bata dijiye kab denge. Dhanyavaad.",
             f"नमस्ते {say.party_hi(p['id'], p['spoken'])}, याद दिला रहे हैं, आपका "
-            f"{say.num_hi(round(p['outstanding']))} रुपये बाकी है। सुविधा हो तो भेज "
+            f"{say.money_hi(round(p['outstanding']))} रुपये बाकी है। सुविधा हो तो भेज "
             "दीजिए। धन्यवाद।", to=pid))
     if n:
         head = Reply(f"{n} party ko yaad dila diya.",

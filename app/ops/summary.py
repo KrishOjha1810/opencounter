@@ -93,16 +93,16 @@ def facts(day: str | None = None) -> dict:
 def build(day: str | None = None) -> Reply:
     f = facts(day)
     ro = [f"Aaj ka hisaab: {f['bills']} bill, bikri Rs {say.rupees(f['sales'])}."]
-    hi = [f"आज का हिसाब: {say.num_hi(f['bills'])} बिल, बिक्री {say.num_hi(f['sales'])} रुपये।"]
+    hi = [f"आज का हिसाब: {say.num_hi(f['bills'])} बिल, बिक्री {say.money_hi(f['sales'])} रुपये।"]
     ro.append(f"Udhaar juda Rs {say.rupees(f['added'])}" +
               (f", wapas aaya Rs {say.rupees(f['collected'])}" if f["collected"] is not None
                else "") + f". Kul baaki Rs {say.rupees(f['outstanding'])}.")
-    hi.append(f"उधार जुड़ा {say.num_hi(f['added'])} रुपये" +
-              (f", वापस आया {say.num_hi(f['collected'])} रुपये" if f["collected"] is not None
-               else "") + f"। कुल बाकी {say.num_hi(f['outstanding'])} रुपये।")
+    hi.append(f"उधार जुड़ा {say.money_hi(f['added'])} रुपये" +
+              (f", वापस आया {say.money_hi(f['collected'])} रुपये" if f["collected"] is not None
+               else "") + f"। कुल बाकी {say.money_hi(f['outstanding'])} रुपये।")
     if f["credit"]:
         ro.append(f"Wapsi ke credit note Rs {say.rupees(f['credit'])}.")
-        hi.append(f"वापसी के {say.num_hi(f['credit'])} रुपये।")
+        hi.append(f"वापसी के {say.money_hi(f['credit'])} रुपये।")
     if f["low"]:
         ro.append(f"{f['low']} item kam: " + ", ".join(f["low_names"]) +
                   (" aur bhi." if f["low"] > 3 else "."))

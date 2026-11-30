@@ -14,3 +14,4 @@ class Reply:
     alert: bool = False
     image: str | None = None       # file in uploads shown in the chat (bill copy)
     document: str | None = None    # file in uploads sent as a document (bill PDF)
+    unsure: bool = False           # the rules did not really understand this one

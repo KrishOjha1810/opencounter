@@ -156,9 +156,10 @@ def words(order: dict, s: dict) -> tuple[str, str]:
     q_ro, q_hi = say.qty_pair(s["qty"], s["unit"])
     ro = (f"{p['spoken']}, {it['spoken']} {c_ro} lete ho, {s['since_days']} din "
           f"ho gaye. Woh bhi ({q_ro}) bhejna ho to '{short_name(it)} bhi' boliye.")
-    hi = (f"{say.party_hi(p['id'], p['spoken'])}, {say.item_hi(it['id'])} {c_hi} "
-          f"लेते हो, {say.num_hi(s['since_days'])} दिन हो गए। वह भी भेजना हो तो "
-          "बोलिए, भी भेजो।")
+    # the read-back already said his name; once is enough in the voice
+    hi = (f"और, {say.item_hi(it['id'])} आप {c_hi} "
+          f"लेते हो, {say.num_hi(s['since_days'])} दिन हो गए। वो भी {q_hi} भेजना हो, "
+          f"तो बोलिए, {say.item_hi(it['id']).split()[0]} भी।")
     return ro, hi
 
 

@@ -46,6 +46,18 @@ def num_hi(n: float) -> str:
     return " ".join(parts)
 
 
+def money_hi(x: float) -> str:
+    """Rupees the way a shop says them: whole rupees, and 1,255 as
+    "barah sau pachpan" rather than "ek hazaar do sau pachpan"."""
+    n = int(round(x or 0))
+    if n < 0:
+        return "माइनस " + money_hi(-n)
+    if 1100 <= n < 10000 and (n // 100) % 10:
+        rest = n % 100
+        return f"{num_hi(n // 100)} सौ" + (f" {ONES[rest]}" if rest else "")
+    return num_hi(n)
+
+
 def num_ro(n: float) -> str:
     if n != int(n):
         whole, frac = int(n), round(n - int(n), 2)

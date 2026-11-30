@@ -19,6 +19,7 @@ from ..speech import say
 from ..stock import book
 from . import state
 from .alerts import owner_phone
+from . import phrasing
 from .reply import Reply
 
 SURE, CHECK, ASK = "sure", "check", "ask"
@@ -195,14 +196,15 @@ def question(order: dict, l: dict) -> Reply:
         else:
             fam = items[0]["spoken"].split()[0]
             parts_ro, parts_hi = [], []
+            head_hi, rest_hi = _split_hi([it["id"] for it in items])
             for k, it in enumerate(items):
                 pre_ro = "Pichhli baar " if it["id"] == o.get("last") else ""
-                pre_hi = "पिछली बार वाला " if it["id"] == o.get("last") else ""
+                pre_hi = "पिछली बार वाला, " if it["id"] == o.get("last") else ""
                 parts_ro.append(f"{pre_ro}{it['spoken']} ({it['mrp']:g} rupaye)")
-                parts_hi.append(f"{pre_hi}{say.item_hi(it['id'])}")
+                parts_hi.append(f"{pre_hi}{rest_hi[k]}")
             ro = f"{fam} kaunsa? " + ", ya ".join(parts_ro) + "?"
-            hi = (f"{say.item_hi(items[0]['id']).split()[0]} कौनसा? "
-                  + ", या ".join(parts_hi) + "?")
+            # say "Maggi" once, then just the variants: "barah wala, ya single?"
+            hi = f"{head_hi} कौन सा चाहिए? " + ", या ".join(parts_hi) + "?"
         btns = [{"id": f"opt:{l['id']}:{k}", "label": cat[i]["spoken"]}
                 for k, i in enumerate(o["items"])]
         return Reply(ro, hi, btns, order_id=order["id"], to=p["id"])
@@ -226,6 +228,18 @@ def question(order: dict, l: dict) -> Reply:
     hi += ", या बाकी बाद में?" if o["avail"] > 0 else " या जब आएगा तब भेजें?"
     btns.append({"id": f"short:{l['id']}:pending", "label": "Baad mein"})
     return Reply(ro, hi, btns, order_id=order["id"], to=p["id"])
+
+
+def _split_hi(ids: list) -> tuple[str, list]:
+    """('मैगी', ['बारह वाला फैमिली पैक', 'सिंगल पंद्रह वाला']): the words every
+    option shares are said once; each option keeps only what differs."""
+    names = [say.item_hi(i).split() for i in ids]
+    n = 0
+    while all(len(w) > n + 1 for w in names) and len({w[n] for w in names}) == 1:
+        n += 1
+    if n == 0:
+        return names[0][0] if names[0] else "", [" ".join(w) for w in names]
+    return " ".join(names[0][:n]), [" ".join(w[n:]) for w in names]
 
 
 def _hi_cases(it: dict, qty_base: float) -> str:
@@ -403,7 +417,7 @@ def readback(order: dict, ls: list) -> Reply:
     text = (f"{p['spoken']}, " + ", ".join(ro) +
             f". Kul {say.rupees(total)} rupaye.")
     speech = (f"{say.party_hi(p['id'], p['spoken'])}, " + ", ".join(hi) +
-              f"। कुल {say.num_hi(total)} रुपये।")
+              f"। कुल {say.money_hi(total)} रुपये।")
     if notes_ro:
         text += " (" + "; ".join(notes_ro) + ")"
         speech += " " + "; ".join(notes_hi) + "।"
@@ -462,16 +476,51 @@ async def on_message(pid: str, text: str, button: str | None = None,
     first (smarts.before); the rest goes to the order flow."""
     from . import smarts, udhaar
     # "2 peti wapas, aur 500 bhej diye": the payment is its own claim
-    paid, text = udhaar.split_claim(pid, (text or "").strip(), button)
+    said = (text or "").strip()
+    paid, text = udhaar.split_claim(pid, said, button)
     pre, text = await smarts.before(pid, (text or "").strip(), button)
+    if pre and all(r.unsure for r in pre) and not button:
+        # "kal dukaan khuli hai?" read as a stock question about "khuli":
+        # the LLM, when there is one, may know better
+        p = party(pid)
+        better = await brain(pid, p, said, audio, open_order(pid)) if p else None
+        if better:            # it saw the whole message; nothing left over
+            return phrasing.apply(pid, paid + better)
     pre = paid + pre
     if text is None:
-        return pre
-    return pre + await _order_flow(pid, text, button, audio)
+        return phrasing.apply(pid, pre)
+    return phrasing.apply(pid, pre + await _order_flow(pid, text, button, audio))
+
+
+async def brain(pid: str, p: dict, text: str, audio: str | None = None,
+                order: dict | None = None) -> list | None:
+    """The optional LLM, for a message the rules could not read. Its own
+    words come back as a reply; an order it recognised goes back through the
+    normal parser and read-back (it never makes or confirms one itself).
+    None means: no LLM, or it had nothing useful; use the usual reply."""
+    from ..nlu import llm
+    if not llm.enabled() or not text:
+        return None
+    out = await llm.think(text, p)
+    if not out:
+        return None
+    plain = out.get("order_text") or ""
+    if plain and any(x.get("family") for x in
+                     parse.parse_order(plain, catalog.items())):
+        db.event("llm", {"kind": "order"}, order_id=order["id"] if order else None)
+        if order and order["state"] in OPEN:
+            correct(order, parse.parse_order(plain, catalog.items()))
+            return next_step(order)
+        return await _order_flow(pid, plain, None, audio, use_brain=False)
+    if not out.get("text"):
+        return None
+    db.event("llm", {"kind": "answer"}, order_id=order["id"] if order else None)
+    return [Reply(out["text"], out.get("hi") or "", to=pid,
+                  order_id=order["id"] if order else None)]
 
 
 async def _order_flow(pid: str, text: str, button: str | None = None,
-                      audio: str | None = None) -> list:
+                      audio: str | None = None, use_brain: bool = True) -> list:
     """The order conversation itself (question, read-back, confirm)."""
     p = party(pid)
     if not p:
@@ -584,8 +633,12 @@ async def _order_flow(pid: str, text: str, button: str | None = None,
             return next_step(order) + reopened
         if order["state"] == "awaiting_confirm" and (intent.classify(text) if text
                                                      else "other") == "other":
-            # "haan... ruko", "hmm": not a yes, not a change; the order waits
-            return [Reply("Order abhi pakka nahi hua. Sahi hai to 'haan' boliye, "
+            # "haan... ruko", "hmm": not a yes, not a change; the order waits.
+            # A side question ("kal khule ho?") gets an answer first.
+            said = await brain(pid, p, text, audio, order) if use_brain else None
+            if said and any(r.buttons for r in said):
+                return said
+            return (said or []) + [Reply("Order abhi pakka nahi hua. Sahi hai to 'haan' boliye, "
                           "badalna ho to bata dijiye.",
                           "ऑर्डर अभी पक्का नहीं हुआ। सही है तो हाँ बोलिए, बदलना हो तो बता दीजिए।",
                           yes_no(order["id"], version(order["id"])),
@@ -595,6 +648,11 @@ async def _order_flow(pid: str, text: str, button: str | None = None,
         return [Reply("Koi order khula nahi hai. Naya order bol dijiye.",
                       "कोई ऑर्डर खुला नहीं है। नया ऑर्डर बोल दीजिए।", to=pid)]
     kind = intent.classify(text) if text else "other"
+    if kind == "greeting" and not parsed_text and use_brain and \
+            re.search(r"\b(kaise|kaisa|kya haal|theek ho)\b|\?", text.lower()):
+        said = await brain(pid, p, text, audio)    # "kaise ho bhaiya?"
+        if said:
+            return said
     if kind == "greeting" and not parsed_text:
         return [Reply(f"Namaste {p['spoken']}! Order bol dijiye, jaise "
                       "'Maggi do peti, Parle-G das wala ek peti'.",
@@ -604,7 +662,7 @@ async def _order_flow(pid: str, text: str, button: str | None = None,
         return [Reply(f"{p['spoken']}, aapka baaki {say.rupees(p['outstanding'])} "
                       "rupaye hai.",
                       f"{say.party_hi(p['id'], p['spoken'])}, आपका बाकी "
-                      f"{say.num_hi(p['outstanding'])} रुपये है।", to=pid)]
+                      f"{say.money_hi(p['outstanding'])} रुपये है।", to=pid)]
     if text and intent.is_yes(text) and not parsed_text:
         return [Reply("Koi order khula nahi hai. Order bol dijiye, jaise 'Maggi do peti'.",
                       "कोई ऑर्डर खुला नहीं है। ऑर्डर बोल दीजिए।", to=pid)]
@@ -621,12 +679,19 @@ async def _order_flow(pid: str, text: str, button: str | None = None,
         if not text:
             return [Reply("Awaaz saaf nahi aayi, ek baar phir boliye.",
                           "आवाज़ साफ नहीं आई, एक बार फिर बोलिए।", to=pid)]
+        said = await brain(pid, p, text, audio) if use_brain else None
+        if said:
+            return said
         return [Reply("Samajh nahi aaya. Order aise boliye: 'Maggi do peti'.",
                       "समझ नहीं आया। ऑर्डर ऐसे बोलिए, मैगी दो पेटी।", to=pid)]
     order = new_order(pid, text, audio, parsed)
     ls = lines_of(order["id"])
     if all(l["status"] == "unknown" for l in ls):
         set_state(order["id"], "not_an_order")
+        # "kal dukaan khuli hai?": no item we know; maybe a question
+        said = await brain(pid, p, text, audio) if use_brain else None
+        if said:
+            return said
         names = ", ".join(l["phrase"] for l in ls)
         return [Reply(f"Maaf kijiye, '{names}' hamare paas nahi milta. Koi aur "
                       "cheez bol dijiye.",
@@ -881,7 +946,7 @@ async def confirm(order: dict) -> list:
               + "; ".join(why) + ". Bill banaun?"
               + ("" if sole else " (Pichhle sawaal ke liye uska button dabaiye.)"),
               f"{say.party_hi(p['id'], p['spoken'])} का ऑर्डर, कुल "
-              f"{say.num_hi(o['total'])} रुपये, देखना है। बिल बनाऊं?",
+              f"{say.money_hi(o['total'])} रुपये, देखना है। बिल बनाऊं?",
               [{"id": f"bill:{order['id']}", "label": "Bill banao"},
                {"id": f"hold:{order['id']}", "label": "Ruko"}],
               order_id=order["id"], line="owner",
@@ -937,7 +1002,7 @@ async def bill(order_id: int, actor: str, auto: bool = False) -> list:
     out = [Reply(f"Bill ban gaya. Number {bill_no}, kul Rs {say.rupees(o['total'])}. "
                  "Dhanyavaad!",
                  f"बिल बन गया। नंबर {say.num_hi(bill_no)}, कुल "
-                 f"{say.num_hi(o['total'])} रुपये। धन्यवाद!",
+                 f"{say.money_hi(o['total'])} रुपये। धन्यवाद!",
                  order_id=order_id, to=p["id"])]
     out += bill_copy(order_id)
     from . import alerts

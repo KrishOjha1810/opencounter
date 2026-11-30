@@ -216,7 +216,7 @@ def purchase_readback(p: dict, phone: str) -> list:
     ro = head_ro + ", ".join(parts_ro) + (f", aur {more} cheezein" if more > 0 else "")
     hi = head_hi + ", ".join(parts_hi) + (f", और {say.num_hi(more)} चीज़ें" if more > 0 else "")
     ro += f". Kul Rs {say.rupees(p['total'])}."
-    hi += f"। कुल {say.num_hi(p['total'])} रुपये।"
+    hi += f"। कुल {say.money_hi(p['total'])} रुपये।"
     if p["source"] == "photo" and p.get("printed_total"):
         from ..tally.xml import totals
         every = totals([{"amount": l["amount"] or 0, "gst_rate": l["gst_rate"] or 0}
@@ -364,7 +364,7 @@ def summary_answer() -> Reply:
           f"{say.rupees(billed['v'])}." + (f" {att} aapke dekhne ko." if att else "")
           + f" {low} item kam hain.")
     hi = (f"आज {say.num_hi(n)} ऑर्डर आए, {say.num_hi(billed['n'])} का बिल बना, कुल "
-          f"{say.num_hi(billed['v'])} रुपये। {say.num_hi(att)} आपके देखने को। "
+          f"{say.money_hi(billed['v'])} रुपये। {say.num_hi(att)} आपके देखने को। "
           f"{say.num_hi(low)} चीज़ें कम हैं।")
     return Reply(ro, hi, line="owner")
 

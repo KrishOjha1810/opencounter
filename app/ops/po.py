@@ -176,7 +176,7 @@ def readback(po: dict, phone: str, head: str = "", head_hi: str = "") -> Reply:
     ro = (head + " " if head else "") + f"{name} ko: " + ", ".join(parts_ro) + \
         f". Kul lagbhag Rs {say.rupees(po['total'])}. Bhej doon?"
     hi = (head_hi + " " if head_hi else "") + f"{supplier_hi(po['supplier_id'])} को: " + ", ".join(parts_hi) + \
-        f"। कुल लगभग {say.num_hi(po['total'])} रुपये। भेज दूं?"
+        f"। कुल लगभग {say.money_hi(po['total'])} रुपये। भेज दूं?"
     others = [d for d in drafts() if d["id"] != po["id"]]
     if others:
         ro += " Baaki taiyar: " + ", ".join(supplier_name(d["supplier_id"]) for d in others) + "."
