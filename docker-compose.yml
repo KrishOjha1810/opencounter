@@ -27,7 +27,7 @@ services:
     restart: unless-stopped
   mocktally:
     build: .
-    image: opencounter:local
+    image: opencounter-mocktally:local   # own tag: two builds may not tag one image at once
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9000/health')"]
       interval: 10s
