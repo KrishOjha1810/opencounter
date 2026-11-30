@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="hi-Latn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#1D6B54">
+<title>OpenCounter</title>
+<style>
+  :root {
+    --bg: #EDECE7;
+    --ink: #1F2A26;
+    --muted: #5C6762;
+    --green: #1D6B54;
+    --green-dark: #155241;
+    --card: #FFFFFF;
+    --line: #D3D1C8;
+    --bad: #A23B2A;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink); }
+  body {
+    font-family: Hind, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    font-size: 17px;
+    line-height: 1.45;
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: max(24px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom));
+  }
+  main { width: 100%; max-width: 420px; }
+  .brand { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; }
+  .brand img { width: 48px; height: 48px; border-radius: 12px; }
+  .brand b { font-size: 22px; display: block; }
+  .brand span { color: var(--muted); font-size: 15px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 20px 16px; }
+  h1 { font-size: 20px; font-weight: 600; margin: 0 0 12px; }
+  label { display: block; font-size: 15px; color: var(--muted); margin-bottom: 6px; }
+  input {
+    width: 100%; min-height: 52px; padding: 0 14px; font: inherit;
+    border: 1.5px solid var(--line); border-radius: 12px; background: #FAFAF7; color: var(--ink);
+  }
+  input:focus { outline: none; border-color: var(--green); }
+  button {
+    width: 100%; min-height: 52px; margin-top: 12px; font: inherit; font-weight: 600;
+    border-radius: 12px; border: 0; cursor: pointer;
+  }
+  .go { background: var(--green); color: #fff; }
+  .go:active { background: var(--green-dark); }
+  .go[disabled] { opacity: .6; }
+  .ghost { background: transparent; color: var(--green); border: 1.5px solid var(--green); }
+  .msg { min-height: 24px; margin: 12px 0 0; font-size: 15px; }
+  .msg.bad { color: var(--bad); }
+  .note { font-size: 14px; color: var(--muted); margin: 16px 2px 0; }
+  .wait { text-align: center; }
+  .wait p { margin: 0 0 4px; }
+  .wait small { color: var(--muted); word-break: break-all; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <div class="brand">
+    <img src="icon.png" alt="">
+    <div><b>OpenCounter</b><span>Malik ka app</span></div>
+  </div>
+
+  <!-- shown while we check a saved server on launch -->
+  <section class="card wait" id="waitBox" hidden>
+    <p>Server se jud rahe hain...</p>
+    <small id="waitUrl"></small>
+    <button class="ghost" id="changeBtn" type="button">Server badlo</button>
+  </section>
+
+  <form class="card" id="setupForm" novalidate hidden>
+    <h1>Apne OpenCounter server ka address daaliye</h1>
+    <label for="url">Server ka address</label>
+    <input id="url" type="url" inputmode="url" autocomplete="url" autocapitalize="off"
+           spellcheck="false" placeholder="https://opencounter.example.in">
+    <button class="go" id="goBtn" type="submit">Jodiye</button>
+    <button class="ghost" id="demoBtn" type="button" hidden>Demo server</button>
+    <p class="msg" id="msg" role="status" aria-live="polite"></p>
+  </form>
+
+  <p class="note">Mic chalane ke liye server HTTPS par hona chahiye, yaani address https:// se shuru ho. Bina HTTPS ke orders dikhenge par awaaz wala Bolo tab nahi chalega.</p>
+</main>
+<script src="setup.js"></script>
+</body>
+</html>

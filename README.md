@@ -17,6 +17,10 @@ No keys, no cloud. Speech recognition, the Hindi voice, bill reading and a mock 
 
 The line under the header always says what to tap next.
 
+**Android APK:** the same distributor app also ships as an Android APK, built in the cloud by GitHub Actions (no JDK or Android SDK needed on your machine).
+Download `opencounter-android.apk` from the latest **android** workflow run or release, install it, and type your server's https address on first launch.
+Details, plus the iPhone route (Safari, "Add to Home Screen"), are in [mobile/README.md](mobile/README.md).
+
 ## Who uses what
 - **Shopkeeper (retailer):** no app. They send voice notes to the distributor's WhatsApp number and get the bill back there.
 - **Distributor (owner):** the phone app at `/app/`, an installable PWA with five tabs: **Aaj** (today's sales, udhaar, and only the things waiting for his yes: held orders, payments, returns, supplier orders), **Orders** (bill, see the PDF, dispatched, delivered), **Stock** (search, low items first, how many cases to order), **Udhaar** (who owes how much against their limit, confirm payments) and **Bolo** (the owner line: hold the mic and talk). It updates live and opens without signal from its cached shell.

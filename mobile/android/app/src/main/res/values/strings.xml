@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">OpenCounter</string>
+    <string name="title_activity_main">OpenCounter</string>
+    <string name="package_name">in.opencounter.malik</string>
+    <string name="custom_url_scheme">in.opencounter.malik</string>
+</resources>
