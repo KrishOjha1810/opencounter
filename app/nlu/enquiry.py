@@ -122,7 +122,6 @@ def _bare(text: str) -> bool:
     """Only numbers, units and filler ("2 peti", "do daal dena"): may be
     absorbed by an enquiry. A cancel or repeat is never absorbed."""
     from .intent import REPEAT_RX, is_cancel
-    from .normalise import COUNT_UNITS, SIZE_UNITS
     s = norm(text)
     if not s or REPEAT_RX.search(s) or is_cancel(text) or \
             {"cancel", "hatao", "hata"} & set(s.split()):

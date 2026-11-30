@@ -1,6 +1,6 @@
 """The Order line: a retailer's message becomes a confirmed, billed order.
 
-Flow (PLAN.md section 18.3, 18.4, 18.7):
+Flow:
   a message becomes lines; each line is resolved against the catalogue AND
   the stock; at most one question at a time (which variant? short, what to
   do?); then a read-back; on "haan" the stock is reserved and the order bills
@@ -8,9 +8,8 @@ Flow (PLAN.md section 18.3, 18.4, 18.7):
   takes the stock out.
 Nothing is billed before a yes. Nobody swaps an item silently.
 """
-import re
 import json
-import hashlib
+import re
 from datetime import datetime
 
 from .. import catalog, config, db
@@ -19,6 +18,7 @@ from ..seed import data
 from ..speech import say
 from ..stock import book
 from . import state
+from .alerts import owner_phone
 from .reply import Reply
 
 SURE, CHECK, ASK = "sure", "check", "ask"
@@ -60,10 +60,6 @@ def last_pick(pid: str, family: str) -> str | None:
     return r["item_id"] if r else None
 
 
-def sold_rank(item_id: str) -> float:
-    return book.sold_since(item_id)
-
-
 # ---------- resolving one line ----------
 
 def _unit_for(it: dict, unit: str | None) -> tuple[str, float, bool]:
@@ -72,7 +68,7 @@ def _unit_for(it: dict, unit: str | None) -> tuple[str, float, bool]:
     if unit and unit in units:
         return unit, units[unit], False
     if unit in ("piece", "pcs", "nag", "packet", "pkt") and it["base_unit"]:
-        return "packet", 1, unit not in units and False
+        return "packet", 1, False
     if unit in ("case", "carton", "ctn", "cs") and "peti" in units:
         return "peti", units["peti"], False
     cword, csize = book.case_of(it)
@@ -117,7 +113,7 @@ def resolve(order: dict, l: dict) -> dict:
         lp = l.get("_prefer") or last_pick(order["party_id"], family)
         instock = [i for i in pool if book.available(i, order["id"]) > 0]
         opts = list(dict.fromkeys(([lp] if lp in instock else []) + sorted(
-            instock, key=lambda i: (-sold_rank(i), cat[i]["mrp"]))))
+            instock, key=lambda i: (-book.sold_since(i), cat[i]["mrp"]))))
         # older MRP stock is offered before the newer one of the same pack
         opts.sort(key=lambda i: (i != lp, cat[i]["mrp_batch"] == "new"))
         opts = opts[:config.MAX_OPTIONS]
@@ -484,7 +480,9 @@ async def _order_flow(pid: str, text: str, button: str | None = None,
                       "आपका नंबर हमारे पास नहीं है। मालिक को बता दिया।", to=pid)]
     order = open_order(pid)
     text = (text or "").strip()
-    money_talk = udhaar_hook(pid, text, button, audio, order)
+    # balance questions and payment claims; an order always stays an order
+    from . import udhaar
+    money_talk = udhaar.retailer(pid, text, button, audio, order)
     if money_talk is not None:
         return money_talk
     from ..ops import routes as ops_routes   # returns, "maal kab aayega"
@@ -654,17 +652,10 @@ def declined(text: str, parsed: list) -> list:
     return parsed
 
 
-def udhaar_hook(pid: str, text: str, button, audio, order):
-    """Balance questions and payment claims (app/orders/udhaar.py). None
-    when the message is not about money; an order always stays an order."""
-    from . import udhaar
-    return udhaar.retailer(pid, text, button, audio, order)
-
-
 def reopen_held(pid: str, parsed: list) -> tuple:
     """A correction to an order already waiting for the owner ("Aashirvaad
     2 katta kar do") changes THAT order and asks again; it never starts a
-    second order next to it (PLAN 17.9). Returns (order or None, replies)."""
+    second order next to it. Returns (order or None, replies)."""
     held = db.one("SELECT * FROM orders WHERE party_id = ? AND state = "
                   "'needs_attention' ORDER BY id DESC LIMIT 1", pid)
     if not held:
@@ -677,11 +668,11 @@ def reopen_held(pid: str, parsed: list) -> tuple:
     state.ASKED.update({k: {} for k, v in state.ASKED.items()
                         if v.get("order_id") == held["id"]})
     p = party(pid)
-    owner = db.one("SELECT phone FROM staff WHERE role = 'owner' LIMIT 1")
+    owner = owner_phone()
     note = Reply(f"{p['display']} ne order ({held['ref'][-4:]}) badal diya; "
                  "unki haan ke baad phir aayega.",
                  "दुकान ने ऑर्डर बदल दिया।", order_id=held["id"], line="owner",
-                 to=owner["phone"] if owner else None)
+                 to=owner)
     return db.one("SELECT * FROM orders WHERE id = ?", held["id"]), [note]
 
 
@@ -712,10 +703,7 @@ def _ids_for(order: dict) -> set:
 
 
 def _short(text: str):
-    try:
-        return answer.pick_short(text, catalog.items())
-    except TypeError:
-        return answer.pick_short(text)
+    return answer.pick_short(text, catalog.items())
 
 
 def merge(base: list, extra: list, add: bool = False) -> list:
@@ -882,9 +870,9 @@ async def confirm(order: dict) -> list:
               ensure_ascii=False))
     p = party(order["party_id"])
     o = refresh(order["id"])
-    owner = db.one("SELECT phone FROM staff WHERE role = 'owner' LIMIT 1")
+    owner = owner_phone()
     # with another question of the owner open, buttons only (state.notify)
-    sole = state.notify(owner["phone"], "bill", order_id=order["id"]) if owner else True
+    sole = state.notify(owner, "bill", order_id=order["id"]) if owner else True
     return [
         Reply("Order mil gaya. Malik dekh kar bill banayenge, thodi der mein "
               "batate hain.",
@@ -898,7 +886,7 @@ async def confirm(order: dict) -> list:
               [{"id": f"bill:{order['id']}", "label": "Bill banao"},
                {"id": f"hold:{order['id']}", "label": "Ruko"}],
               order_id=order["id"], line="owner",
-              to=owner["phone"] if owner else None),
+              to=owner),
     ]
 
 

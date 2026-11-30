@@ -4,6 +4,7 @@ and saved as a one-page PDF (for WhatsApp and printing). Pillow only.
 Figures come from the same lines and `tally.xml.totals` that the Tally
 voucher uses, so the paper bill and the books always agree."""
 from datetime import datetime
+from functools import lru_cache
 
 from PIL import Image, ImageDraw, ImageFont
 
@@ -46,6 +47,7 @@ def words(n: int) -> str:
     return s[0].upper() + s[1:]
 
 
+@lru_cache(maxsize=16)
 def _font(size: int, bold: bool = False):
     for name in (("DejaVuSans-Bold.ttf" if bold else "DejaVuSans.ttf"),
                  ("Arial Bold.ttf" if bold else "Arial.ttf")):

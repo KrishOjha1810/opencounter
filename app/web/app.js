@@ -1084,9 +1084,8 @@
   }
 
   // ---------------------------------------------------------------- udhaar (credit) and payment claims
-  // Its own sheet on the desk, built here so index.html stays untouched. A payment
-  // claim is only a claim: the owner says yes (here or on the Owner line) before
-  // any balance changes. Data: GET /api/udhaar, WS frame "udhaar".
+  // A payment claim is only a claim: the owner says yes (here or on the Owner line)
+  // before any balance changes. Data: GET /api/udhaar, WS frame "udhaar".
   var UDHAAR = { data: null, busy: {} };
   var PAYSTATE = {
     pending: ["Malik ka haan chahiye", "bad"], need_amount: ["Amount poochha hai", "warn"],
@@ -1295,7 +1294,7 @@
     return Promise.all([
       api("/api/pos").then(function (l) { OPS.pos = l || []; }),
       api("/api/returns").then(function (l) { OPS.returns = l || []; })
-    ]).then(opsRender).catch(function () { /* older server without app/ops */ });
+    ]).then(opsRender).catch(function () { /* ops panel stays empty */ });
   }
 
   function opsOnFrame(d) {
@@ -1433,7 +1432,6 @@
       ["sugar-kg", "Sugar Loose", "sugar", "cheeni", 46, null, 42, 50, 500, 20]
     ];
     var db;
-    function rate(idv) { var it = ITEMS.find(function (x) { return x[0] === idv; }); return it ? it[6] : 0; }
     function item(idv) { return ITEMS.find(function (x) { return x[0] === idv; }); }
     function stockRow(it, onHand, reserved) {
       var avg = it[9], rp = avg * 4, avail = onHand - reserved;

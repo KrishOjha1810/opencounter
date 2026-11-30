@@ -9,8 +9,7 @@ adds a line without the retailer's explicit yes on the exact lines.
 import hashlib
 import json
 
-from .. import catalog, db
-from ..speech import say
+from .. import db
 from . import enquiry, habits, schemes, vocab
 from .reply import Reply
 

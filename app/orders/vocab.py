@@ -168,7 +168,7 @@ def on_text(order: dict, text: str) -> list | None:
     """'nahi, chhota wala' after a read-back that used a learned word: the
     word is demoted now and the line is asked again (or set, if the words
     pick exactly one pack of that family)."""
-    from ..nlu import answer, intent
+    from ..nlu import answer
     from . import service
     if not order or order["state"] != "awaiting_confirm":
         return None

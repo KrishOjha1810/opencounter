@@ -1,9 +1,8 @@
 """TallyPrime XML: Sales invoice (stock goes out), Sales Order (no stock),
 Purchase invoice (stock comes in). New-style envelope everywhere.
 
-Shapes follow the official Tally sample (research/tally.md 2(b)); the
-Purchase voucher mirrors it and is unverified against a real Tally
-(research/inventory-tech.md 2(b)). Amounts must balance to the paisa.
+Shapes follow the official Tally sample; the Purchase voucher mirrors it
+and is unverified against a real Tally. Amounts must balance to the paisa.
 """
 from collections import defaultdict
 from decimal import ROUND_HALF_UP, Decimal

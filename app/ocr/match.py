@@ -3,7 +3,7 @@
 Order (CONTRACTS.md app/ocr): exact supplier alias (sure); then attributes
 read from the printed name (pack size 70G / 12X70G / 1KG / 250ML, MRP 10/- or
 RS 10, NEW/OLD pack, pieces per case 72N) and the HSN prefix; then rapidfuzz
-token_set_ratio. Score bands from PLAN 17.7: +5 per agreeing attribute,
+token_set_ratio. Score bands: +5 per agreeing attribute,
 -30 per conflicting one; sure at >= 85 with a 10 point lead and no conflict,
 ask below 60 or when the second is within 10, check otherwise.
 """

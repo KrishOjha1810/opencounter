@@ -250,7 +250,6 @@ def packing_replies(phone: str) -> list:
 
 def eta(pid: str) -> Reply:
     """'Maal kab aayega': the true state of his latest orders."""
-    p = db.one("SELECT * FROM party WHERE id = ?", pid)
     pend = billed_orders(pid, "pending")
     road = billed_orders(pid, "dispatched")
     if road:
