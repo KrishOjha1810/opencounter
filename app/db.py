@@ -125,12 +125,16 @@ CREATE TABLE IF NOT EXISTS party_word(
 CREATE TABLE IF NOT EXISTS word_seen(
   line_id INTEGER PRIMARY KEY, order_id INTEGER, party_id TEXT, phrase TEXT,
   item_id TEXT, source TEXT, changed INTEGER DEFAULT 0);
+CREATE TABLE IF NOT EXISTS nudge(
+  id INTEGER PRIMARY KEY, party_id TEXT, item_id TEXT, qty REAL, unit TEXT,
+  base_qty REAL, gap_days REAL, since_days INTEGER, state TEXT,
+  created_at TEXT, decided_at TEXT, order_id INTEGER);
 CREATE INDEX IF NOT EXISTS ix_scheme_line_order ON scheme_line(order_id);
 CREATE INDEX IF NOT EXISTS ix_suggestion_order ON suggestion(order_id);
 CREATE INDEX IF NOT EXISTS ix_word_seen_order ON word_seen(order_id);
 """
 SMARTS_TABLES = ["scheme", "scheme_line", "scheme_hint", "suggestion",
-                 "party_word", "word_seen"]
+                 "party_word", "word_seen", "nudge"]
 
 
 def now() -> str:

@@ -1236,6 +1236,12 @@
         toast(mode === "ok" ? "Tally chalu: ruke hue voucher ab jayenge" : "Tally band: naye bill queue mein rukenge");
       }).catch(function (err) { e.target.checked = !e.target.checked; fail("Tally mode nahi badla")(err); });
     });
+    $("nudgeBtn").addEventListener("click", function () {
+      api("/api/nudges/run", { method: "POST" }).then(function (r) {
+        var n = (r && r.sent) ? r.sent.length : 0;
+        toast(n ? n + " dukaan ko yaad dilaya" : "Abhi kisi ko yaad dilana baaki nahi");
+      }).catch(fail("Yaad nahi dila paye"));
+    });
     $("resetBtn").addEventListener("click", function () {
       if (!confirm("Demo reset karein? Saare order, purchase aur stock shuru jaisa ho jayega.")) return;
       api("/api/demo/reset", { method: "POST" }).then(function () { taps.clear(); location.reload(); }).catch(fail("Reset nahi hua"));

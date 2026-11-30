@@ -55,7 +55,8 @@ _OVER: set = set()
 # Owner-only actions. Staff get a 403 here and do not see the buttons.
 OWNER_ONLY = [re.compile(p) for p in (
     r"^/api/payments/[^/]+/confirm$", r"^/api/returns/[^/]+/approve$",
-    r"^/api/pos/[^/]+/send$", r"^/api/demo/reset$")]
+    r"^/api/pos/[^/]+/send$", r"^/api/demo/reset$",
+    r"^/api/nudges/run$")]
 
 PUBLIC = ("/api/health", "/api/bootstrap")
 PUBLIC_PREFIX = ("/api/auth/", "/api/onboarding")

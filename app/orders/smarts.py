@@ -10,7 +10,7 @@ import hashlib
 import json
 
 from .. import db
-from . import enquiry, habits, schemes, vocab
+from . import enquiry, habits, nudge, schemes, vocab
 from .reply import Reply
 
 
@@ -73,6 +73,13 @@ async def before(pid: str, text: str, button: str | None) -> tuple[list, str | N
                 return _stale(pid), None
             r = habits.on_button(order, kind, sid)
             return (r if r is not None else _stale(pid)), None
+        if kind in ("nudge_yes", "nudge_no"):
+            try:
+                nid = int(rest)
+            except ValueError:
+                return _stale(pid), None
+            r = nudge.on_button(pid, kind, nid)
+            return (r if r is not None else _stale(pid)), None
         if kind == "yes":
             parts = button.split(":")
             if len(parts) >= 3 and order and str(order["id"]) == parts[1] and \
@@ -84,6 +91,9 @@ async def before(pid: str, text: str, button: str | None) -> tuple[list, str | N
         return [], text
     if not text:
         return [], text
+    r = nudge.on_text(pid, order, text)     # "abhi stock hai" is an answer, not an enquiry
+    if r is not None:
+        return r, None
     out = []
     split = None if _answers_short(order, text) else enquiry.split(pid, text, order)
     if split is not None:
