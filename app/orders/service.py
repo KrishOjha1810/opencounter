@@ -169,11 +169,10 @@ def stock_check(order: dict, l: dict) -> dict:
     if l["base_qty"] <= avail:
         l["options"] = None
         return l
-    siblings = [i["id"] for i in catalog.items()
-                if i["family"] == it["family"] and i["id"] != it["id"]
-                and book.available(i["id"], order["id"]) > 0]
-    swap = max(siblings, key=lambda i: book.available(i, order["id"]),
-               default=None)
+    have = {i["id"]: book.available(i["id"], order["id"]) for i in catalog.items()
+            if i["family"] == it["family"] and i["id"] != it["id"]}
+    siblings = [i for i, n in have.items() if n > 0]
+    swap = max(siblings, key=have.get, default=None)
     l["options"] = {"kind": "short", "avail": max(avail, 0), "swap": swap}
     l["confidence"] = ASK
     return l

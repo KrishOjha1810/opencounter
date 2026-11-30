@@ -130,6 +130,8 @@ async def send(type_: str, data):
 
 
 async def push_state(order_ids=(), purchase_ids=(), stock_all=True):
+    if not CLIENTS:
+        return              # nobody is watching: skip building the frames
     for oid in dict.fromkeys(i for i in order_ids if i):
         await send("order", order_json(oid))
     for pid in dict.fromkeys(i for i in purchase_ids if i):
