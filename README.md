@@ -106,3 +106,6 @@ Both lines also run over the official WhatsApp Cloud API: one number, the sender
 - Hindi and Hinglish only for now. Accuracy figures are from small sets and say so.
 
 Not affiliated with Meta (WhatsApp) or Tally Solutions.
+
+## Licence
+MIT for the code in this repository. Third-party models and tools keep their own licences (see THIRD_PARTY.md); the GPL speech workers run as separate processes.
