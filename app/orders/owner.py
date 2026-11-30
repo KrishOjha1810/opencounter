@@ -412,29 +412,14 @@ async def _handle(phone, text, button, image) -> list:
         return hooked
     if button:
         kind, _, rest = button.partition(":")
-        if kind == "bill":
-            return await _bill_and_tell(int(rest), phone)
-        if kind == "hold":
-            state.done(phone)
-            db.event("held", {"by": phone}, order_id=int(rest))
-            return [Reply("Theek hai, order ruka hua hai. Desk par 'Bill banao' se "
-                          "baad mein bana sakte hain.", "ठीक है, ऑर्डर रुका हुआ है।")]
-        if kind == "pconfirm":
-            return await confirm_purchase(int(rest), phone)
-        if kind == "pcancel":
-            db.run("UPDATE purchase SET state = 'cancelled' WHERE id = ? AND "
-                   "state = 'reviewing'", int(rest))
-            state.done(phone)
-            return [Reply("Cancel kar diya.", "कैंसल कर दिया।")]
-        if kind == "popt":
-            lid, k = rest.split(":")
-            return _pick_purchase(phone, int(lid), None if k == "none" else int(k))
-        if kind == "count_yes":
-            return _apply_count(phone)
-        if kind == "count_no":
-            PENDING.pop(phone, None)
-            state.done(phone)
-            return [Reply("Theek hai, book jaisi thi waisi hai.", "ठीक है।")]
+        try:
+            out = await _owner_button(phone, kind, rest)
+        except ValueError:
+            out = None                  # a malformed id counts as an old one
+        if out is not None:
+            return out
+        if kind in ("bill", "hold", "pconfirm", "pcancel", "popt"):
+            return [Reply("Yeh purana sawaal tha.", "यह पुराना सवाल था।")]
     if image:
         name, path = image
         p = from_photo(phone, name, path)
@@ -531,6 +516,38 @@ def _which_order(rows: list) -> list:
     return [Reply(f"{len(rows) if len(rows) < 4 else 'Kai'} order ruke hain: "
                   + ", ".join(names) + ". Kiska bill banaun?",
                   "कई ऑर्डर रुके हैं। किसका बिल बनाऊं?", btns)]
+
+
+async def _owner_button(phone: str, kind: str, rest: str):
+    """The Owner line's own buttons; None when it is not one of them."""
+    if kind == "bill":
+        return await _bill_and_tell(int(rest), phone)
+    if kind == "hold":
+        state.done(phone)
+        db.event("held", {"by": phone}, order_id=int(rest))
+        return [Reply("Theek hai, order ruka hua hai. Desk par 'Bill banao' se "
+                      "baad mein bana sakte hain.", "ठीक है, ऑर्डर रुका हुआ है।")]
+    if kind == "pconfirm":
+        return await confirm_purchase(int(rest), phone)
+    if kind == "pcancel":
+        db.run("UPDATE purchase SET state = 'cancelled' WHERE id = ? AND "
+               "state = 'reviewing'", int(rest))
+        state.done(phone)
+        return [Reply("Cancel kar diya.", "कैंसल कर दिया।")]
+    if kind == "popt":
+        lid, k = rest.split(":")
+        open_ = db.one("SELECT p.state FROM purchase_line l JOIN purchase p ON "
+                       "p.id = l.purchase_id WHERE l.id = ?", int(lid))
+        if not open_ or open_["state"] not in ("reviewing", "draft"):
+            return None
+        return _pick_purchase(phone, int(lid), None if k == "none" else int(k))
+    if kind == "count_yes":
+        return _apply_count(phone)
+    if kind == "count_no":
+        PENDING.pop(phone, None)
+        state.done(phone)
+        return [Reply("Theek hai, book jaisi thi waisi hai.", "ठीक है।")]
+    return None
 
 
 def _pick_purchase(phone: str, lid: int, k) -> list:

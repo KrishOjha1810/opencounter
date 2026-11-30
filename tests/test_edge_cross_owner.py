@@ -350,3 +350,19 @@ def test_dispatch_double_tap_tells_the_shop_once():
     r1 = boss(button=f"disp:{o['id']}")
     r2 = boss(button=f"disp:{o['id']}")
     assert any(x.to == "gupta" for x in r1) and not any(x.to == "gupta" for x in r2)
+
+
+@pytest.mark.parametrize("bad", ["bill:x", "pconfirm:x", "popt:x", "popt:1:x", "hold:"])
+def test_malformed_owner_buttons_are_treated_as_old(bad):
+    r = boss(button=bad)
+    assert r and "purana" in r[0].text
+
+
+def test_purchase_option_on_a_cancelled_purchase_does_nothing():
+    r = boss("Maggi 12 wala 5 peti aayi, 1300 rupaye peti")
+    pid = r[-1].purchase_id
+    lid = db.one("SELECT id FROM purchase_line WHERE purchase_id = ?", pid)["id"]
+    boss(button=f"pcancel:{pid}")
+    r = boss(button=f"popt:{lid}:0")
+    assert "purana" in r[0].text
+    assert db.one("SELECT state FROM purchase WHERE id = ?", pid)["state"] == "cancelled"
