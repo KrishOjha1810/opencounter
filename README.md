@@ -8,6 +8,9 @@ docker compose up --build
 ```
 No keys, no cloud. Speech recognition, the Hindi voice, bill reading and a mock Tally all run on this machine. Rs 0 per order.
 
+**Live demo:** https://168-110-15-247.sslip.io (counter screen) and https://168-110-15-247.sslip.io/app/ (distributor phone app, tap "Demo mein jaiye"). It runs on a free 1 GB Oracle server, so replies take 15 to 40 seconds and the voice is the Piper fallback; on a normal laptop it answers in about 2 seconds.
+**Android APK:** download `opencounter-android.apk` from the latest [android build](https://github.com/KrishOjha1810/opencounter/actions/workflows/android.yml) (Artifacts), then enter the live link above as the server.
+
 ## Try it in two minutes
 1. `docker compose up --build`, open http://localhost:8080 and press **Demo reset**.
 2. Order line (Gupta): tap the sample "Maggi 3 packet, Parle-G 10 wala 2 peti", or hold the mic and say it. The bot asks which Maggi; tap the first option, then **Haan, sahi hai**. The bill is made, stock goes down, the GST bill with a UPI QR comes back, and the Sales voucher shows in the Tally panel.
