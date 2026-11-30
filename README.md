@@ -8,6 +8,13 @@ docker compose up --build
 ```
 No keys, no cloud. Speech recognition, the Hindi voice, bill reading and a mock Tally all run on this machine. Rs 0 per order.
 
+## Try it in two minutes
+1. `docker compose up --build`, open http://localhost:8080 and press **Demo reset**.
+2. Order line (Gupta): tap the sample "Maggi 3 packet, Parle-G 10 wala 2 peti", or hold the mic and say it. The bot asks which Maggi; tap the first option, then **Haan, sahi hai**. The bill is made, stock goes down, the GST bill with a UPI QR comes back, and the Sales voucher shows in the Tally panel.
+3. Owner line: tap the HUL bill photo, mark Vaseline "Ye hamara item nahi", then **Haan, chadha do**. Ask "Kya khatam ho raha hai?" and "Order bana do".
+
+The line under the header always says what to tap next.
+
 ## The problem
 Kirana owners restock by sending their wholesaler a WhatsApp voice note: "Bhaiya, 2 peti Parle-G, dedh peti Maggi, chhota wala 15 wala."
 - **Which pack?** "Maggi" can mean a single Rs 15 pack, a 4-pack or a 12-pack, and since the Sept 2025 GST cut old and new MRP packs of the same item sit side by side. The wholesaler guesses or calls back.
@@ -84,6 +91,10 @@ Tests: `.venv/bin/python -m pytest -q`
 
 ## Real WhatsApp
 Both lines also run over the official WhatsApp Cloud API: one number, the sender's phone picks the line, and every WhatsApp message and reply also shows live on the dashboard. Step by step setup on Meta's free test number: [docs/WHATSAPP.md](docs/WHATSAPP.md).
+
+## Accuracy and tests
+- 979 automated tests, including two browser walkthroughs and about 400 edge cases (an unclear yes, a double tap, two shops racing for the last case, Tally going down mid-bill). After each edge test a checker confirms that stock, udhaar and Tally still agree. See [docs/EDGE_CASES.md](docs/EDGE_CASES.md).
+- Understanding typed orders it had never seen: 14 of 16 lines right, 2 asked about, none stated wrongly. Speech on synthetic voices is weaker; real voices are being measured. Every order is read back and needs a yes. See [docs/eval.md](docs/eval.md).
 
 ## Honest limits
 - The demo runs in a web simulator by default. Real WhatsApp works on Meta's test number (up to 5 recipient phones); proactive alerts outside the 24 hour window need an approved template, which this build does not have yet.
