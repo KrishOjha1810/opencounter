@@ -75,7 +75,15 @@ def order_json(oid: int) -> dict:
             "audio_url": audio_url(o["audio"]), "created_at": o["created_at"],
             "billed_at": o["billed_at"], "lines": lines,
             "tally_status": o["tally_status"], "tally_error": o["tally_error"],
-            "tally_voucher": o["tally_voucher"], "dispatch": ops_dispatch.state_of(oid)}
+            "tally_voucher": o["tally_voucher"], "dispatch": ops_dispatch.state_of(oid),
+            "pdf_url": _order_pdf(oid)}
+
+
+def _order_pdf(oid: int) -> str | None:
+    """The latest bill PDF sent for this order, for the owner app's "Bill" link."""
+    m = db.one("SELECT * FROM message WHERE order_id = ? AND image IS NOT NULL "
+               "ORDER BY id DESC LIMIT 1", oid)
+    return bill_pdf(m) if m else None
 
 
 def purchase_json(pid: int) -> dict:
