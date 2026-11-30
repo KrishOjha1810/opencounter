@@ -107,7 +107,7 @@ Tests: `.venv/bin/python -m pytest -q`
 | `OC_VARY` | `1` | say fixed replies in a few natural ways; `0` always uses the first wording |
 | `OC_LLM_PROVIDER` | `gemini` | optional LLM for messages the rules cannot read: `gemini`, `openai` (any OpenAI-compatible server: Groq, a local Ollama) or `anthropic` |
 | `GEMINI_API_KEY` | unset | turns the LLM on with Gemini (free key from Google AI Studio); also used by `OC_VISION=gemini` |
-| `OC_LLM_MODEL` | `gemini-2.5-flash` | model name, for example `gemini-2.5-flash-lite` |
+| `OC_LLM_MODEL` | `gemini-3.5-flash-lite` | model name, for example `gemini-flash-latest` (Google retires old names, so check AI Studio if a call returns 404) |
 | `OC_LLM_BASE_URL`, `OC_LLM_KEY` | unset | for `openai`: base URL (for example `http://localhost:11434/v1`) and key, if the server needs one |
 | `ANTHROPIC_API_KEY` | unset | for `anthropic` (model default `claude-haiku-5-5`) |
 | `OC_LLM_TIMEOUT` | `4` | seconds before the LLM is given up on |

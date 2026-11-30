@@ -58,7 +58,7 @@ LLM_KEY = os.environ.get("OC_LLM_KEY", "")
 LLM_BASE_URL = os.environ.get("OC_LLM_BASE_URL", "").rstrip("/")
 ANTHROPIC_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
 LLM_MODEL = os.environ.get("OC_LLM_MODEL", "") or {
-    "gemini": "gemini-2.5-flash", "anthropic": "claude-haiku-5-5",
+    "gemini": "gemini-3.5-flash-lite", "anthropic": "claude-haiku-5-5",
 }.get(LLM_PROVIDER, "llama-3.1-8b-instant")
 LLM_TIMEOUT = float(os.environ.get("OC_LLM_TIMEOUT", "4"))
 

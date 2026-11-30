@@ -128,9 +128,12 @@ def _request(system: str, text: str) -> tuple[str, dict, dict]:
                          {"role": "user", "content": text}]}
     gen = {"temperature": 0.6, "maxOutputTokens": 300,
            "responseMimeType": "application/json"}
-    if "flash" in model:
+    if model.startswith("gemini-2"):
         # 2.5 flash thinks by default and would spend the token budget on it
         gen["thinkingConfig"] = {"thinkingBudget": 0}
+    elif model.startswith("gemini-3"):
+        # 3.x takes a level instead; "minimal" answers in under a second
+        gen["thinkingConfig"] = {"thinkingLevel": "minimal"}
     return GEMINI_URL.format(model=model), {
         "x-goog-api-key": config.GEMINI_KEY,
         "content-type": "application/json"}, {

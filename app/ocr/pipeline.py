@@ -590,7 +590,7 @@ def read_bill(path) -> dict:
 
 # ---------------------------------------------------------------- gemini (optional)
 
-GEMINI_MODEL = os.environ.get("OC_GEMINI_MODEL", "gemini-2.5-flash-lite")
+GEMINI_MODEL = os.environ.get("OC_GEMINI_MODEL", "gemini-3.5-flash-lite")
 GEMINI_SCHEMA = {
     "type": "OBJECT",
     "properties": {
