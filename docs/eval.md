@@ -15,7 +15,8 @@ these numbers show the pipeline, not field accuracy.
 | eval (tuned on) | 12 / 18 | text only | 100% | 0% | 0% | 0% |
 | eval (tuned on) | 12 / 18 | speech + parser | 94.4% | 5.6% | 0% | 0% |
 | eval_holdout (never tuned on) | 12 / 16 | text only | 87.5% | 12.5% | 0% | 0% |
-| eval_holdout (never tuned on) | 12 / 16 | speech + parser | 12.5% | 25% | 31.2% | 31.2% |
+| eval_holdout (before 30 Nov rules) | 12 / 16 | speech + parser | 12.5% | 25% | 31.2% | 31.2% |
+| eval_holdout (30 Nov: number/unit spelling rules) | 12 / 16 | speech + parser | 37.5% | 25% | 31.2% | 6.2% |
 
 Honest reading: the parser is solid on clean text; the small on-device
 speech model (Whisper-base size) mishears brand names in this synthetic
@@ -24,6 +25,11 @@ voice ("Monaco" as "muna ko", "jar" as "hazaar", "paune" as "pony"). The
 it is optimistic; the holdout number is the fair one. A larger model
 (Oriserve Apex, turbo size) was tried: 31% correct and 19% wrong on the
 holdout, at about 12 s per clip on this CPU, so not adopted.
+On 30 Nov four general rules for how Whisper spells numbers and units were
+added ("tin peti" is teen peti, "pony" is paune, "do hazaar" next to a jar
+item is do jar, "MLA" after a number is ml). They name no brand, but they
+were written after reading these holdout transcripts, so the holdout is no
+longer a clean test for them: a fresh holdout and real voices are needed.
 Average speech-to-text time with the default model: about 0.6 s per clip.
 
 Safety nets that do not depend on the speech model: every order is read

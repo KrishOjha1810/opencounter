@@ -91,7 +91,7 @@ Both lines also run over the official WhatsApp Cloud API: one number, the sender
 - Payment reminders outside WhatsApp's 24 hour window need an approved template; this build skips those parties and tells the owner to call them.
 - Expiry batches are worked out from the stock on hand (first expiry first out), not tracked per sale; stock bought before expiry was recorded has no date.
 - Sample data: prices, case counts and tax rates are illustrative, not real.
-- The Hindi voice is for non-commercial use only (see THIRD_PARTY.md).
+- The default voice (Kokoro) is Apache-2.0; only the Piper fallback voice is non-commercial (see THIRD_PARTY.md).
 - Hindi and Hinglish only for now. Accuracy figures are from small sets and say so.
 
 Not affiliated with Meta (WhatsApp) or Tally Solutions.

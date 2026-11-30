@@ -15,6 +15,7 @@ from .. import config
 
 _proc = None
 _lock = threading.Lock()
+_cache: dict = {}       # same sentence, same voice: reuse the wav ("Haan ji", fixed replies)
 STATUS = {"tts": "loading"}
 
 
@@ -76,6 +77,9 @@ def speak(text_hi: str) -> str | None:
     if not text_hi:
         return None
     with _lock:
+        hit = _cache.get(text_hi)
+        if hit and (config.AUDIO_DIR / hit).exists():
+            return hit
         p = _start()
         if p is None:
             return None
@@ -89,4 +93,9 @@ def speak(text_hi: str) -> str | None:
         except (BrokenPipeError, ValueError):
             STATUS["tts"] = "off"
             return None
-        return name if res.get("ok") else None
+        if not res.get("ok"):
+            return None
+        if len(_cache) > 500:
+            _cache.clear()
+        _cache[text_hi] = name
+        return name
