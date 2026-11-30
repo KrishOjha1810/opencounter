@@ -242,6 +242,7 @@ _PHRASE_FIXES = [
     (r"\bclinik\s+plus\b", "clinic plus"),
     (r"\b(?:goodday|gud\s+day|good\s+de)\b", "good day"),
     (r"\b(?:coka|koka|coca)\s+(?:cola|kola)\b", "coca cola"),
+    (r"\b(\d+|sau)\s+(?:m\s+l|mla|mal)\b", r"\1 ml"),     # "750 MLA" is 750 ml
     (r"\bek\s+kaam\s+karo\b", " "),
     (r"\bek\s+baat\b", " "),
     (r"\bek\s+dum\b", " "),

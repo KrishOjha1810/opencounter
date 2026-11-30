@@ -376,7 +376,8 @@ async def send_reply(phone: str, text: str, buttons: list | None = None,
             res = await _post_message({"messaging_product": "whatsapp",
                                        "recipient_type": "individual",
                                        "to": phone.lstrip("+"), "type": "audio",
-                                       "audio": {"id": mid}})
+                                       # voice: shows as a voice note, not a file
+                                       "audio": {"id": mid, "voice": True}})
             if not res["ok"] and res.get("code") == OUTSIDE_WINDOW:
                 return False
     res = await _post_message(build(phone, text, buttons))

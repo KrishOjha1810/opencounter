@@ -35,6 +35,9 @@ Removal lines (key "remove"):
     removal line; if Y has no quantity it takes X's).
   "do peti nahi ek peti" (no item named) never produces a removal.
 """
+import re
+
+
 from .index import (BATCH_WORDS, KA, PACK_WORDS, STOP, WALA, CatalogIndex,
                     analyse, coverage, get_index, size_key, size_label, tok_sim,
                     _cvariants)
@@ -819,9 +822,32 @@ def _process(seg_words, idx, lines, owner):
     _process_group(group, idx, lines, owner)
 
 
+_HAZAAR = re.compile(r"\b(ek|do|teen|tin|chaar|char|paanch|\d{1,2})\s+haz(?:aa?r|ar)\b",
+                     re.I)
+_MONEY = re.compile(r"\b(rs|rupa?ye?|rupees?|paise|cash|upi|diye|bheje|ka|ki|ke)\b", re.I)
+
+
+def _jar_not_thousand(text: str, catalog: list) -> str:
+    """Whisper hears "do jar" as "do hazaar". Only for items sold by the jar,
+    and never when money words are near, so "do hazaar cash diye" stays 2000."""
+    fams = {i["family"] for i in catalog if "jar" in (i.get("units") or {})}
+    if not fams or not _HAZAAR.search(text):
+        return text
+
+    def fix(m):
+        near = text[max(0, m.start() - 40):m.end() + 40].lower()
+        after = text[m.end():m.end() + 12]
+        if _MONEY.search(after) or not any(f in near for f in fams):
+            return m.group(0)
+        return f"{m.group(1)} jar"
+    return _HAZAAR.sub(fix, text)
+
+
 def parse_lines(text: str, catalog: list, owner: bool = False) -> list[dict]:
     """Internal entry: lines including private keys (prefixed with _)."""
     idx = get_index(catalog)
+    if not owner:
+        text = _jar_not_thousand(text or "", catalog)
     lines: list[dict] = []
     for seg in _hard_segments(norm_breaks(text)):
         _process(seg, idx, lines, owner)

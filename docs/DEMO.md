@@ -23,4 +23,4 @@ Lines to say on camera:
 - "Every delivery is a ten-second voice note or a photo, so the stock book stays true."
 - "Speech, the Hindi voice, bill reading and Tally all run on this computer. No keys, no cloud."
 
-Honest caveats to keep in the deck: synthetic sample voices; held-out speech accuracy is low on the synthetic voice (docs/eval.md); mock Tally; WhatsApp not connected in this build; non-commercial Hindi voice.
+Honest caveats to keep in the deck: synthetic sample voices; held-out speech accuracy is still low on the synthetic voice (docs/eval.md); mock Tally; WhatsApp code is complete but tested only against a mock until a Meta app and number are set up; the Piper fallback voice is non-commercial (the default Kokoro voice is not).

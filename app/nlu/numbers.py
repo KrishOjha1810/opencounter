@@ -77,7 +77,7 @@ FRACTION_ALONE = {"aadha": 0.5, "adha": 0.5, "aadhi": 0.5, "adhi": 0.5,
                   "dhed": 1.5, "dhai": 2.5, "dhaai": 2.5, "dhayi": 2.5,
                   "adhai": 2.5, "dhaee": 2.5, "dhaaee": 2.5}
 SAWA = {"sawa", "sava", "swa", "savaa", "sawaa"}
-PAUNE = {"paune", "pone", "paunay", "paone", "pauney"}
+PAUNE = {"paune", "pone", "paunay", "paone", "pauney", "pony", "pauni"}
 SAADHE = {"saadhe", "sadhe", "saade", "sade", "saare", "sarhe", "saadhey", "sadhey"}
 MODIFIERS = SAWA | PAUNE | SAADHE
 MULTIPLIERS = {"sau": 100, "hundred": 100, "hazaar": 1000, "hazar": 1000,
@@ -124,11 +124,17 @@ def _is_unitish(t):
 
 def tag(tokens: list[str]) -> list[Tok]:
     """Turn a token list into Tok objects, merging number phrases."""
-    # "tin" is teen (3) inside a spoken number: "ek hazaar tin sau".
-    tokens = ["teen" if t == "tin" and (
-        (k + 1 < len(tokens) and tokens[k + 1] in ("sau", "hazaar", "hazar", "lakh"))
-        or (k > 0 and tokens[k - 1] in ("hazaar", "hazar", "lakh")))
-        else t for k, t in enumerate(tokens)]
+    # Whisper writes teen (3) as "tin", which is also a unit. It is a number
+    # inside a spoken number ("ek hazaar tin sau"), after saadhe/sawa/paune,
+    # or right before another unit ("tin peti"). "2 tin" stays a unit.
+    def _tin_is_teen(k):
+        nxt = tokens[k + 1] if k + 1 < len(tokens) else None
+        prev = tokens[k - 1] if k > 0 else None
+        return (nxt in ("sau", "hazaar", "hazar", "lakh")
+                or prev in ("hazaar", "hazar", "lakh") or prev in MODIFIERS
+                or (nxt is not None and nxt != "tin" and _is_unitish(nxt)))
+    tokens = ["teen" if t == "tin" and _tin_is_teen(k) else t
+              for k, t in enumerate(tokens)]
     out: list[Tok] = []
     i, n = 0, len(tokens)
     while i < n:
