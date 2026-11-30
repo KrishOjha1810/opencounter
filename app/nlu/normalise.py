@@ -230,6 +230,9 @@ def canon_token(t: str) -> str:
 # phrase level fixes applied to the space-joined token string
 _PHRASE_FIXES = [
     (r"\bparliament\b", "parle g"),
+    # Whisper hears "Parle-G" as "pahle ji" in quick speech; only before a size
+    (r"\b(?:pahle|pehle|pahale|pehale)\s+(?:ji|jee|g)(?=\s+(?:das|paanch|panch|bees|pachaas|\d))", "parle g"),
+    (r"\b(?:coque|coak|kok|cok)\b", "coke"),
     (r"\bparle\s+(?:ji|jee|g|gee|z)\b", "parle g"),
     (r"\b(?:parleg|parleji|parlegee|parlejee|parlg)\b", "parle g"),
     (r"\bpaa?r(?:le|ley|ule|ale)(?:ji|jee|gee)\b", "parle g"),
