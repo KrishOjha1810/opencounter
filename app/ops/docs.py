@@ -6,7 +6,7 @@ from datetime import datetime
 from PIL import Image, ImageDraw
 
 from .. import catalog, config, db
-from ..bills.invoice import ACCENT, GSTIN, INK, MUTE, PAD, RULE, W, _font, _money, words
+from ..bills.invoice import ACCENT, INK, gstin_label, MUTE, PAD, RULE, W, _font, _money, words
 from ..seed import data
 from ..speech import say
 from ..stock import book
@@ -18,7 +18,7 @@ def _head(d, title: str, right: str, y: int) -> int:
     d.text((PAD, y), data.COMPANY["name"], font=f_big, fill=INK)
     d.text((W - PAD, y + 8), title, font=f_b, fill=ACCENT, anchor="ra")
     y += 56
-    d.text((PAD, y), f"{data.COMPANY['state']}   GSTIN {GSTIN} (demo)", font=f_s, fill=MUTE)
+    d.text((PAD, y), f"{data.COMPANY['state']}   GSTIN {gstin_label()}", font=f_s, fill=MUTE)
     d.text((W - PAD, y), right, font=f_s, fill=MUTE, anchor="ra")
     return y + 50
 

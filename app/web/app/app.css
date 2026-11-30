@@ -143,3 +143,50 @@ main { padding: 14px 16px 24px; }
   z-index: 30; max-width: calc(100% - 32px); padding: 10px 16px; border-radius: 10px; background: var(--ink); color: #fff; font-size: 14.5px;
 }
 @media (prefers-reduced-motion: no-preference) { .mic { transition: transform .12s ease, background-color .12s ease; } }
+
+/* profile button and sheet */
+.bar .right { display: flex; align-items: center; gap: 10px; }
+.me { width: 44px; height: 44px; border-radius: 50%; background: var(--acc); color: #fff; font-weight: 600; font-size: 18px; }
+.sheet {
+  position: fixed; top: calc(64px + env(safe-area-inset-top)); right: max(12px, calc(50% - 268px)); z-index: 40; width: 260px;
+  display: flex; flex-direction: column; gap: 8px; padding: 14px; border-radius: 12px; background: var(--sheet);
+  box-shadow: 0 0 0 1px var(--rule), 0 8px 24px rgba(0,0,0,.12);
+}
+.sheet b { font-size: 17px; }
+.sheet > span:not(.tag) { font-size: 14px; color: var(--ink-3); }
+.sheet .tag { align-self: flex-start; }
+
+/* login and first-run setup: no tabs, one column of big fields */
+body.gate { padding-bottom: 24px; }
+body.gate .tabs, body.gate #live, body.gate #profileBtn, body.gate .install { display: none !important; }
+.auth { display: flex; flex-direction: column; gap: 14px; }
+.auth h1 { font-size: 24px; font-weight: 600; line-height: 1.2; }
+.sub { font-size: 15px; color: var(--ink-2); }
+.field { display: flex; flex-direction: column; gap: 4px; }
+.field label { font-size: 15px; font-weight: 500; }
+.field input, .field select {
+  min-height: 50px; padding: 10px 14px; border-radius: 10px; border: 1px solid var(--rule-2); background: #fff; font: inherit; font-size: 17px;
+}
+.field input:focus, .field select:focus { outline: 2px solid var(--acc); outline-offset: 0; border-color: var(--acc); }
+.field small, .note { font-size: 13px; color: var(--ink-3); }
+.btn.big { min-height: 52px; font-size: 17px; }
+.err { color: var(--red); font-size: 15px; min-height: 1.2em; }
+.err:empty { display: none; }
+.demo { margin-bottom: 22px; padding: 16px; border-radius: 12px; background: var(--acc-tint); display: flex; flex-direction: column; gap: 10px; }
+.demo h2 { font-size: 18px; font-weight: 600; color: var(--acc-2); }
+.demo p { font-size: 15px; color: var(--ink-2); }
+.demo .creds { font-size: 14px; color: var(--ink); font-weight: 500; }
+.steps { display: flex; gap: 4px; margin: 0; padding: 0; list-style: none; overflow-x: auto; scrollbar-width: none; }
+.steps li { flex: 1 0 auto; padding: 4px 8px; border-radius: 8px; font-size: 12.5px; text-align: center; color: var(--ink-3); background: var(--rule); }
+.steps li.done { background: var(--acc-tint); color: var(--acc-2); }
+.steps li.now { background: var(--acc); color: #fff; font-weight: 600; }
+.wiz fieldset { margin: 0; padding: 12px; border: 1px solid var(--rule-2); border-radius: 12px; display: flex; flex-direction: column; gap: 10px; background: var(--sheet); }
+.wiz legend { padding: 0 6px; font-weight: 600; font-size: 15px; }
+.nav { display: flex; gap: 8px; flex-wrap: wrap; }
+.nav .btn { flex: 1 1 30%; }
+.added { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
+.added li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; border-radius: 10px; background: var(--sheet); box-shadow: 0 0 0 1px var(--rule); font-size: 14.5px; }
+.added .x { min-height: 44px; padding: 0 10px; color: var(--red); font-size: 14px; }
+.result { font-size: 15px; }
+.result.ok { color: var(--acc-2); font-weight: 500; }
+.result.bad { color: var(--red); }

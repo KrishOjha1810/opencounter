@@ -1,6 +1,6 @@
 // Keeps the app shell on the phone so it opens instantly and without signal.
 // Data (/api) always goes to the server: a stale stock count is worse than none.
-const SHELL = "oc-app-v1";
+const SHELL = "oc-app-v2";
 const FILES = ["/app/", "/app/app.css", "/app/app.js", "/app/manifest.webmanifest", "/app/icon-192.png"];
 
 self.addEventListener("install", e => {

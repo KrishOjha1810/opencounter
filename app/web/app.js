@@ -1242,11 +1242,46 @@
     });
   }
 
+  // The counter screen needs a login too. In demo mode it logs in as the
+  // demo owner by itself and says so; otherwise it sends you to the phone
+  // app's login (or first-run setup) and comes back here.
+  function login() {
+    if (MOCK) return Promise.resolve(true);
+    return api("/api/auth/me").then(function (a) {
+      if (a.user) return a;
+      if (a.demo) return api("/api/auth/demo", { method: "POST" }).then(function () { return api("/api/auth/me"); });
+      location.href = a.needs_onboarding ? "/app/#setup" : "/app/?next=/";
+      return null;
+    }).then(function (a) {
+      if (!a || a === true) return a;
+      var b = $("whoBadge");
+      b.hidden = false;
+      b.textContent = (a.demo ? "Demo: " : "") + a.user.name;
+      if (a.demo) b.classList.add("demo");
+      if (a.user.role === "owner") $("setupLink").hidden = false;
+      if (!a.demo) {
+        $("logoutBtn").hidden = false;
+        $("logoutBtn").addEventListener("click", function () {
+          api("/api/auth/logout", { method: "POST" }).then(function () { location.href = "/app/?next=/"; });
+        });
+      }
+      return a;
+    });
+  }
+
   function start() {
     wireStatic();
     mountUdhaar();
     opsInit();
     renderHealth();
+    login().then(function (ok) {
+      if (ok) boot();
+    }).catch(function (e) {
+      toast("Login nahi hua: " + (e && e.message ? e.message : e), "err", 8000);
+    });
+  }
+
+  function boot() {
     api("/api/bootstrap").then(function (b) {
       S.boot = b || {};
       if (b && b.name) $("brandName").textContent = b.name;

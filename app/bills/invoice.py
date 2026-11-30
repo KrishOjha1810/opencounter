@@ -17,6 +17,11 @@ W, PAD = 1240, 70                    # A4 at 150 dpi is 1240 x 1754
 INK, MUTE, RULE, ACCENT = (34, 32, 28), (110, 106, 98), (210, 206, 198), (31, 94, 70)
 GSTIN = "27ZZZZZ0000Z1Z0"           # demo, obviously fake
 
+
+def gstin_label() -> str:
+    """The shop's own GSTIN once set up, else the fake demo one."""
+    return data.COMPANY.get("gstin") or f"{GSTIN} (demo)"
+
 ONES = ("zero one two three four five six seven eight nine ten eleven twelve "
         "thirteen fourteen fifteen sixteen seventeen eighteen nineteen").split()
 TENS = "_ _ twenty thirty forty fifty sixty seventy eighty ninety".split()
@@ -99,7 +104,7 @@ def render(order_id: int) -> tuple:
     d.text((PAD, y), data.COMPANY["name"], font=f_big, fill=INK)
     d.text((W - PAD, y + 8), "TAX INVOICE", font=f_b, fill=ACCENT, anchor="ra")
     y += 56
-    d.text((PAD, y), f"{data.COMPANY['state']}   GSTIN {GSTIN} (demo)",
+    d.text((PAD, y), f"{data.COMPANY['state']}   GSTIN {gstin_label()}",
            font=f_s, fill=MUTE)
     y += 50
     when = datetime.fromisoformat(o["billed_at"]) if o["billed_at"] else datetime.now()

@@ -7,6 +7,8 @@ services:
     ports: ["8080:8080"]
     environment:
       OC_TALLY_URL: http://mocktally:9000
+      # 1 = sample shop with a one-tap demo login; 0 = real shop, first visit opens setup
+      OC_DEMO_MODE: ${OC_DEMO_MODE:-1}
       # Optional: point at a real TallyPrime instead (Windows PC, port 9000)
       # OC_TALLY_URL: http://192.168.1.20:9000
       # Optional: cloud vision for bill photos
