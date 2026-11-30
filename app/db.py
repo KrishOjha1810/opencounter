@@ -219,6 +219,8 @@ def init(reset: bool = False):
     ops_schema.ensure(c, reset)
     from .channels import phones      # real WhatsApp numbers from the env
     phones.apply(c)
+    from . import auth                # accounts, sessions, shop settings
+    auth.ensure(c)
 
 
 def seed(days: int = 28, rng_seed: int = 7):

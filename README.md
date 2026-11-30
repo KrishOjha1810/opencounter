@@ -82,6 +82,7 @@ Tests: `.venv/bin/python -m pytest -q`
 ## Settings (environment variables)
 | Variable | Default | Meaning |
 |---|---|---|
+| `OC_DEMO_MODE` | `1` | the sample shop comes set up with a one-tap demo login; `0` for a real shop (an empty database opens first-run setup) |
 | `OC_AUTO_BILL` | `1` | bill after the spoken yes when every guard passes; `0` sends every order to the owner |
 | `OC_HIGH_VALUE_CAP` | `25000` | orders above this always go to the owner |
 | `OC_TALLY_URL` | mock | a real TallyPrime, for example `http://192.168.1.20:9000` |
@@ -96,6 +97,14 @@ Tests: `.venv/bin/python -m pytest -q`
 | `OC_REMIND_ABOVE` | `1000` | "sabko yaad dila do" reminds parties owing more than this |
 | `OC_WA_SUPPLIER_PHONES` | unset | `ganesh=+91...,omsai=+91...`: suppliers who get the purchase order PDF on WhatsApp |
 | `OC_SUMMARY_AT` | `21:00` | local time of the owner's evening voice summary; `off` turns it off |
+
+## Login and onboarding
+Everyone logs in with their mobile number and a 4 to 6 digit PIN, on the phone app at `/app/`. The counter screen uses the same login.
+
+- **Demo (default, `OC_DEMO_MODE=1`)**: the sample shop is already set up. The login screen has a big "Demo mein jaiye" button that logs you in as the demo owner (Ramesh, `+910000000001`, PIN `1234`, shown on screen). The counter screen logs itself in as Ramesh and shows a "Demo" badge, so `docker compose up` and one click is still the whole demo. Staff demo login: Suresh, `+910000000002`, PIN `5678`.
+- **Real shop (`OC_DEMO_MODE=0`)**: with no owner account yet, the first visit opens a six-step setup: shop details (name, optional GSTIN checked for the 15 character format, state, optional UPI id), owner name, mobile and PIN, staff with their own PINs (optional), retailers with WhatsApp number and credit limit (optional, or keep the demo shops), Tally host and port with a "Test connection" button, and a note on WhatsApp (optional). The shop name, state, GSTIN and UPI id then show in the header and on bills and POs, and the Tally address is used for vouchers. The owner can reopen it later from Profile, "Dukaan setup".
+- **Security**: PINs are stored only as a salted scrypt hash. Sessions last 30 days in an HttpOnly, SameSite=Lax cookie (Secure over HTTPS); only a hash of the token is kept. Five wrong PINs lock that number for five minutes. Every `/api` route needs a login except health, bootstrap (trimmed to the shop name when logged out) and the login and setup routes; the WhatsApp webhook and media stay open. Outside demo mode the live WebSocket needs a login too.
+- **Roles**: the owner can do everything. Staff cannot confirm payments, approve returns, send supplier POs or reset the demo (the server answers 403 and the phone app hides those buttons).
 
 ## Real WhatsApp
 Both lines also run over the official WhatsApp Cloud API: one number, the sender's phone picks the line, and every WhatsApp message and reply also shows live on the dashboard. Step by step setup on Meta's free test number: [docs/WHATSAPP.md](docs/WHATSAPP.md).

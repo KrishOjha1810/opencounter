@@ -8,11 +8,12 @@ import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile, WebSocket
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile, WebSocket
+from fastapi.responses import JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.websockets import WebSocketDisconnect
 
-from . import catalog, config, db, samples
+from . import auth, catalog, config, db, samples
 from .channels import whatsapp
 from .ops import api as ops_api, dispatch as ops_dispatch, summary as ops_summary
 from .ops import tallyops as ops_tally
@@ -295,6 +296,23 @@ async def lifespan(app):
 app = FastAPI(title=config.NAME, lifespan=lifespan)
 
 
+@app.middleware("http")
+async def guard(request: Request, call_next):
+    """Every /api route needs a login, except health, bootstrap and the
+    login and setup routes themselves. The WhatsApp webhook and media are
+    outside /api and stay open."""
+    user = auth.user_from_cookies(request.cookies)
+    request.state.user = user
+    path = request.url.path
+    if path.startswith("/api/") and not auth.is_public(path):
+        if not user:
+            return JSONResponse({"detail": "Pehle login kariye"}, status_code=401)
+        if user["role"] != "owner" and auth.owner_only(request.method, path):
+            return JSONResponse({"detail": "Yeh sirf malik kar sakte hain"},
+                                status_code=403)
+    return await call_next(request)
+
+
 def health() -> dict:
     return {"stt": stt.STATUS["stt"], "tts": tts.STATUS["tts"],
             "voice": tts.STATUS.get("engine", ""),
@@ -322,10 +340,16 @@ async def api_health():
 
 
 @app.get("/api/bootstrap")
-async def bootstrap():
+async def bootstrap(request: Request):
     from .seed import data
+    who = auth.auth_state(request)
+    if not who["user"]:
+        # logged out: only what the login screen needs
+        return {"name": config.NAME, "company": {"name": data.COMPANY.get("name", "")},
+                "auth": who, "parties": [], "staff": [],
+                "samples": {"notes": [], "bills": []}, "settings": {}}
     bills = sorted((config.SAMPLES / "bills").glob("*.png"))
-    return {"name": config.NAME, "company": data.COMPANY,
+    return {"name": config.NAME, "company": data.COMPANY, "auth": who,
             "parties": db.q("SELECT id, display, spoken, phone, credit_limit, "
                             "outstanding FROM party"),
             "staff": db.q("SELECT phone, name, role FROM staff"),
@@ -566,6 +590,9 @@ async def demo_reset():
 
 @app.websocket("/ws")
 async def ws(socket: WebSocket):
+    if not config.DEMO_MODE and not auth.user_from_cookies(socket.cookies):
+        await socket.close(code=4401)
+        return
     await socket.accept()
     CLIENTS.add(socket)
     await socket.send_text(json.dumps({"type": "health", "data": health()}))
@@ -578,6 +605,15 @@ async def ws(socket: WebSocket):
 
 # WhatsApp Cloud API webhook (app/channels/whatsapp.py); before the "/" mount.
 app.include_router(whatsapp.router)
+app.include_router(auth.router)           # login, logout, first-run setup
+
+
+@app.get("/docs/WHATSAPP.md")
+async def whatsapp_doc():
+    """The WhatsApp setup guide, linked from the setup wizard."""
+    f = config.ROOT / "docs" / "WHATSAPP.md"
+    return PlainTextResponse(f.read_text() if f.exists() else "Not found",
+                             media_type="text/plain; charset=utf-8")
 from . import udhaar_api  # noqa: E402  (desk udhaar and payment claims)
 app.include_router(udhaar_api.router)
 app.include_router(ops_api.router)        # POs, returns, dispatch, packing, expiry

@@ -63,6 +63,8 @@ svg { display: block; flex: none; }
 .btn:disabled { opacity: .5; }
 
 /* ---------- top bar and guide ---------- */
+.who-badge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 12px; font-size: 13.5px; font-weight: 500; background: var(--acc-tint); color: var(--acc-2); }
+.who-badge.demo { background: #F6EAD0; color: #8A5800; }
 .top {
   display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 24px;
   padding: 12px 24px 10px;

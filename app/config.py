@@ -17,6 +17,11 @@ TALLY_URL = os.environ.get("OC_TALLY_URL", "http://127.0.0.1:9000")
 TALLY_MODE = os.environ.get("OC_TALLY", "mock")      # mock | real
 TALLY_VOUCHER = os.environ.get("OC_TALLY_VOUCHER", "sales_invoice")  # or sales_order
 
+# Demo mode: the sample shop comes set up, with a one-tap demo login on the
+# login screen. Set OC_DEMO_MODE=0 for a real shop; an empty database then
+# opens the first-run setup.
+DEMO_MODE = os.environ.get("OC_DEMO_MODE", "1") == "1"
+
 AUTO_BILL = os.environ.get("OC_AUTO_BILL", "1") == "1"
 HIGH_VALUE_CAP = float(os.environ.get("OC_HIGH_VALUE_CAP", "25000"))
 MAX_CLARIFY_TURNS = 2

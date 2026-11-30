@@ -4,7 +4,7 @@
   "use strict";
   var S = { tab: "aaj", orders: [], stock: [], udhaar: { parties: [], claims: [], total: 0 },
             ops: { pos: [], returns: [], to_pack: [] }, msgs: [], me: null, name: "",
-            lowOnly: false, q: "", hints: [], busy: {} };
+            lowOnly: false, q: "", hints: [], busy: {}, user: null, auth: null, started: false };
   var view = document.getElementById("view");
 
   var STATE = {
@@ -57,6 +57,10 @@
     if (opts.body instanceof FormData) init.body = opts.body;
     else if (opts.body !== undefined) { init.body = JSON.stringify(opts.body); init.headers["Content-Type"] = "application/json"; }
     return fetch(path, init).then(function (r) {
+      // session gone (logout elsewhere, or expired): back to the login screen
+      if (r.status === 401 && path.indexOf("/api/auth/") !== 0 && path.indexOf("/api/onboarding") !== 0 && S.user) {
+        S.user = null; loginScreen("Session khatam, dobara login kariye");
+      }
       if (!r.ok) return r.text().then(function (t) {
         var m = t; try { m = JSON.parse(t).detail || t; } catch (e) { /* plain text */ }
         throw new Error(typeof m === "string" ? m : JSON.stringify(m));
@@ -146,18 +150,18 @@
       h("div", { class: "row" }, h("h3", null, who + " ne paise bheje"), h("span", { class: "amt" }, rs(c.amount))),
       h("div", { class: "meta" }, h("span", { class: "tag bad" }, "Aapka haan chahiye"), h("span", null, [c.mode, time(c.created_at)].filter(Boolean).join(", "))),
       c.text ? h("p", { class: "said" }, h("q", null, c.text)) : null,
-      h("div", { class: "acts" },
+      isOwner() ? h("div", { class: "acts" },
         act("Haan, " + rs(c.amount) + " mile", "primary", "/api/payments/" + c.id + "/confirm", { amount_paise: Math.round(Number(c.amount) * 100) }, "Jama kiya, dukaan ko bata diya"),
-        act("Nahi mile", "quiet", "/api/payments/" + c.id + "/reject", undefined, "Theek hai, baaki nahi badla")));
+        act("Nahi mile", "quiet", "/api/payments/" + c.id + "/reject", undefined, "Theek hai, baaki nahi badla")) : ownerNote());
   }
   function returnCard(r) {
     return h("article", { class: "card att" },
       h("div", { class: "row" }, h("h3", null, (r.party ? r.party.display : "Dukaan") + (r.kind === "damaged" ? ": kharab maal" : ": wapsi")), h("span", { class: "amt" }, r.credit_total ? rs(r.credit_total) : "")),
       h("div", { class: "meta" }, h("span", null, (r.item_name || "item poochh rahe") + (r.qty ? ", " + num(r.qty) + " " + (r.unit || "") : ""))),
-      h("div", { class: "acts" },
+      isOwner() ? h("div", { class: "acts" },
         act("Stock mein lo", "primary", "/api/returns/" + r.id + "/approve", { bucket: "stock" }, "Wapsi pakki, stock mein"),
         act("Kharab maal", "quiet", "/api/returns/" + r.id + "/approve", { bucket: "damaged" }, "Wapsi pakki, kharab maal"),
-        act("Nahi", "danger", "/api/returns/" + r.id + "/reject", undefined, "Wapsi mana kar di")));
+        act("Nahi", "danger", "/api/returns/" + r.id + "/reject", undefined, "Wapsi mana kar di")) : ownerNote());
   }
   function poCard(p) {
     return h("article", { class: "card att" },
@@ -165,9 +169,10 @@
       h("div", { class: "meta" }, h("span", null, (p.lines || []).length + " item, bhejne se pehle dekh lijiye")),
       h("div", { class: "acts" },
         p.pdf_url ? h("a", { class: "btn quiet", href: p.pdf_url, target: "_blank", rel: "noopener" }, "PDF") : null,
-        act("Supplier ko bhejo", "primary", "/api/pos/" + p.id + "/send", undefined, "Supplier ko bhej diya"),
+        isOwner() ? act("Supplier ko bhejo", "primary", "/api/pos/" + p.id + "/send", undefined, "Supplier ko bhej diya") : null,
         act("Cancel", "danger", "/api/pos/" + p.id + "/cancel", undefined, "PO cancel")));
   }
+  function ownerNote() { return h("p", { class: "why" }, "Yeh malik pakka karenge"); }
   function stockCard(s) {
     var cases = s.case_size > 1 ? Math.floor(s.available / s.case_size) : null;
     var pct = s.reorder_point ? Math.min(100, Math.round(100 * s.available / (s.reorder_point * 4))) : 100;
@@ -374,13 +379,253 @@
   });
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(function () {});
 
+  // ---------- login, first-run setup, profile ----------
+  function isOwner() { return !!(S.user && S.user.role === "owner"); }
+  function gateMode(on) { document.body.classList.toggle("gate", !!on); }
+  function field(label, attrs, hint) {
+    var id = "f" + Math.random().toString(36).slice(2, 8);
+    attrs = attrs || {}; attrs.id = id;
+    var tag = attrs.tag, opts = attrs.options;
+    delete attrs.tag; delete attrs.options;
+    return h("div", { class: "field" }, h("label", { for: id }, label),
+      tag === "select" ? h("select", attrs, opts) : h("input", attrs),
+      hint ? h("small", null, hint) : null);
+  }
+  function afterLogin() {
+    var n = new URLSearchParams(location.search).get("next");
+    if (n && n.charAt(0) === "/" && n.charAt(1) !== "/") { location.href = n; return; }
+    start();
+  }
+  function loginScreen(msg) {
+    gateMode(true);
+    var a = S.auth || {};
+    document.getElementById("shop").textContent = a.company || "OpenCounter";
+    document.getElementById("who").textContent = "Login kariye";
+    var err = h("p", { class: "err", role: "alert" }, msg || "");
+    var phone = h("input", { type: "tel", inputmode: "numeric", autocomplete: "username", placeholder: "98765 43210", id: "lphone", required: true });
+    var pin = h("input", { type: "password", inputmode: "numeric", autocomplete: "current-password", maxlength: "6", placeholder: "4 se 6 number", id: "lpin", required: true });
+    var btn = h("button", { class: "btn primary big", type: "submit" }, "Login");
+    var form = h("form", { class: "auth", onsubmit: function (e) {
+      e.preventDefault(); err.textContent = ""; btn.disabled = true;
+      api("/api/auth/login", { method: "POST", body: { phone: phone.value, pin: pin.value } })
+        .then(afterLogin).catch(function (x) { err.textContent = x.message; pin.value = ""; pin.focus(); })
+        .then(function () { btn.disabled = false; });
+    } },
+      h("h1", null, "Namaste"),
+      h("p", { class: "sub" }, "Apna mobile number aur PIN daaliye."),
+      h("div", { class: "field" }, h("label", { for: "lphone" }, "Mobile number"), phone),
+      h("div", { class: "field" }, h("label", { for: "lpin" }, "PIN"), pin),
+      err, btn);
+    var demo = a.demo && a.demo_login ? h("section", { class: "demo" },
+      h("h2", null, "Demo dukaan taiyaar hai"),
+      h("p", null, "Ek tap mein malik ban ke andar jaiye. Sab nakli data hai."),
+      h("button", { class: "btn primary big", type: "button", onclick: function (e) {
+        e.target.disabled = true;
+        api("/api/auth/demo", { method: "POST" }).then(afterLogin)
+          .catch(function (x) { e.target.disabled = false; toast("Nahi hua: " + x.message); });
+      } }, "Demo mein jaiye"),
+      h("p", { class: "creds" }, "Malik: " + a.demo_login.name + ", number " + a.demo_login.phone + ", PIN " + a.demo_login.pin)) : null;
+    view.textContent = "";
+    add(view, [demo, form]);
+    if (!demo) phone.focus();
+  }
+
+  var STATES = ["Andhra Pradesh", "Assam", "Bihar", "Chhattisgarh", "Delhi", "Goa", "Gujarat", "Haryana", "Himachal Pradesh",
+    "Jharkhand", "Karnataka", "Kerala", "Madhya Pradesh", "Maharashtra", "Odisha", "Punjab", "Rajasthan", "Tamil Nadu",
+    "Telangana", "Uttar Pradesh", "Uttarakhand", "West Bengal", "Jammu and Kashmir", "Other"];
+  var GSTIN_RE = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
+  function tenDigits(v) { var d = String(v || "").replace(/\D/g, ""); return d.length === 10 || (d.length === 12 && d.slice(0, 2) === "91"); }
+  var W = null;
+  function wizard() {
+    gateMode(true);
+    var edit = !!(S.auth && S.auth.user);
+    return api("/api/onboarding").then(function (d) {
+      if (d.first_run && !d.demo) d.shop.name = "";
+      W = { step: 0, edit: edit, shop: d.shop, owner: { name: edit ? S.auth.user.short : "", phone: "", pin: "", pin2: "" },
+            staff: [], parties: [], demo_parties: true, tally: d.tally, tallyTouched: !edit, have: d };
+      document.getElementById("shop").textContent = edit ? "Dukaan setup" : "Nayi dukaan";
+      document.getElementById("who").textContent = edit ? "Badliye aur save kariye" : "Pehli baar, 6 chhote kadam";
+      wstep();
+    }).catch(function (e) { loginScreen(e.message); });
+  }
+  var WSTEPS = [
+    { t: "Dukaan", body: function () {
+      return [
+        field("Dukaan / business ka naam", { name: "nm", value: W.shop.name || "", autocomplete: "organization", required: true }),
+        field("GSTIN (agar hai)", { name: "gstin", value: W.shop.gstin || "", maxlength: "15", autocapitalize: "characters", placeholder: "27ABCDE1234F1Z5" }, "15 akshar. Nahi hai to khaali chhodiye."),
+        field("State", { tag: "select", name: "state", options: [h("option", { value: "" }, "Chuniye")].concat(STATES.map(function (s) {
+          return h("option", { value: s, selected: W.shop.state === s || null }, s); })) }),
+        field("UPI ID (agar hai)", { name: "upi", value: W.shop.upi || "", placeholder: "dukaan@okbank", autocapitalize: "none" }, "Bill par QR banega, dukaan seedha paise bhej sakegi.")];
+    }, save: function (f) {
+      var s = { name: f.nm.value.trim(), gstin: f.gstin.value.trim().toUpperCase(), state: f.state.value, upi: f.upi.value.trim() };
+      if (!s.name) return "Dukaan ka naam likhiye";
+      if (s.gstin && !GSTIN_RE.test(s.gstin)) return "GSTIN theek nahi. 15 akshar, jaise 27ABCDE1234F1Z5";
+      if (s.upi && !/^[A-Za-z0-9._-]{2,64}@[A-Za-z0-9.-]{2,32}$/.test(s.upi)) return "UPI ID theek nahi, jaise naam@okbank";
+      W.shop = s;
+    } },
+    { t: "Malik", body: function () {
+      return [
+        field("Aapka naam", { name: "nm", value: W.owner.name, autocomplete: "name", required: true }),
+        W.edit ? null : field("Mobile number", { name: "phone", type: "tel", inputmode: "numeric", value: W.owner.phone, placeholder: "98765 43210", autocomplete: "tel" }, "Isi number se login karenge. Yahi aapka owner line WhatsApp hoga."),
+        field(W.edit ? "Naya PIN (badalna ho to)" : "PIN banaiye", { name: "pin", type: "password", inputmode: "numeric", maxlength: "6", autocomplete: "new-password", value: W.owner.pin }, "4 se 6 number. Kisi ko mat bataiye."),
+        field("PIN dobara", { name: "pin2", type: "password", inputmode: "numeric", maxlength: "6", autocomplete: "new-password", value: W.owner.pin2 })];
+    }, save: function (f) {
+      var o = { name: f.nm.value.trim(), phone: f.phone ? f.phone.value.trim() : "", pin: f.pin.value, pin2: f.pin2.value };
+      if (!o.name) return "Apna naam likhiye";
+      if (!W.edit && !tenDigits(o.phone)) return "Mobile number 10 digit ka likhiye";
+      if ((!W.edit || o.pin) && !/^\d{4,6}$/.test(o.pin)) return "PIN 4 se 6 number ka rakhiye";
+      if (o.pin !== o.pin2) return "Dono PIN ek jaise nahi hain";
+      W.owner = o;
+    } },
+    { t: "Staff", skip: true, body: function () {
+      var have = (W.have.staff || []).filter(function (s) { return s.role === "staff"; });
+      return [
+        h("p", { class: "sub" }, "Munshi ya counter wale ka apna login. Staff payment pakki, wapsi aur supplier PO nahi kar sakta."),
+        list(have.map(function (s) { return [s.name, s.phone, null]; }).concat(W.staff.map(function (s, i) {
+          return [s.name, s.phone, function () { W.staff.splice(i, 1); wstep(); }]; }))),
+        h("fieldset", null, h("legend", null, "Naya staff"),
+          field("Naam", { name: "nm" }), field("Mobile number", { name: "phone", type: "tel", inputmode: "numeric", placeholder: "98765 43210" }),
+          field("Unka PIN", { name: "pin", type: "password", inputmode: "numeric", maxlength: "6", autocomplete: "new-password" }),
+          field("PIN dobara", { name: "pin2", type: "password", inputmode: "numeric", maxlength: "6", autocomplete: "new-password" }),
+          h("button", { class: "btn quiet", type: "button", onclick: addStaff }, "Staff jodiye"))];
+    }, save: function (f) { if (f.nm.value.trim()) return addStaff(); } },
+    { t: "Dukaanein", skip: true, body: function () {
+      return [
+        h("p", { class: "sub" }, "Jo retailer aapko WhatsApp par order bhejte hain. Baad mein bhi jod sakte hain."),
+        h("button", { class: "btn quiet", type: "button", onclick: function () { W.demo_parties = true; W.step++; wstep(); } }, "Demo data use karo"),
+        h("small", { class: "note" }, "Sample dukaanein (Gupta Kirana, Sharma General Store...) pehle se hain, unse demo chala sakte hain."),
+        list(W.parties.map(function (p, i) { return [p.name, p.phone + ", limit " + rs(p.credit_limit), function () { W.parties.splice(i, 1); wstep(); }]; })),
+        h("fieldset", null, h("legend", null, "Nayi dukaan"),
+          field("Dukaan ka naam", { name: "nm" }), field("WhatsApp number", { name: "phone", type: "tel", inputmode: "numeric", placeholder: "98765 43210" }),
+          field("Udhaar limit (rupaye)", { name: "limit", type: "number", inputmode: "numeric", min: "0", step: "500", value: "20000" }),
+          h("button", { class: "btn quiet", type: "button", onclick: addParty }, "Dukaan jodiye"))];
+    }, save: function (f) { if (f.nm.value.trim()) return addParty(); } },
+    { t: "Tally", body: function () {
+      var out = h("p", { class: "result", role: "status" });
+      return [
+        h("p", { class: "sub" }, "Jis computer par TallyPrime chalta hai uska address. Tally mein F1 Help, Settings, Connectivity mein port dikhta hai (aksar 9000)."),
+        field("Host", { name: "host", value: W.tally.host, autocapitalize: "none", oninput: function () { W.tallyTouched = true; } }),
+        field("Port", { name: "port", type: "number", inputmode: "numeric", value: String(W.tally.port || 9000), oninput: function () { W.tallyTouched = true; } }),
+        h("button", { class: "btn quiet", type: "button", onclick: function (e) {
+          var f = e.target.form; out.textContent = "Dekh rahe hain..."; out.className = "result";
+          api("/api/onboarding/tally-test", { method: "POST", body: { host: f.host.value.trim(), port: Number(f.port.value) } })
+            .then(function (r) { out.textContent = r.message; out.className = "result " + (r.ok ? "ok" : "bad"); })
+            .catch(function (x) { out.textContent = x.message; out.className = "result bad"; });
+        } }, "Connection test kariye"), out];
+    }, save: function (f) {
+      var host = f.host.value.trim(), port = Number(f.port.value);
+      if (!/^[A-Za-z0-9.-]+$/.test(host) || !(port > 0 && port < 65536)) return "Host ya port theek nahi";
+      W.tally = { host: host, port: port };
+    } },
+    { t: "WhatsApp", body: function () {
+      return [
+        h("p", { class: "sub" }, "WhatsApp jodna zaroori nahi. Iske bina bhi counter screen ke phone se poora kaam dekh sakte hain."),
+        h("p", { class: "sub" }, "Asli WhatsApp ke liye Meta ka token aur phone ID server ki .env file mein daaliye, phir server dobara chalaiye."),
+        h("a", { class: "btn quiet", href: "/docs/WHATSAPP.md", target: "_blank", rel: "noopener" }, "WhatsApp setup guide padhiye")];
+    } }
+  ];
+  function list(rows) {
+    if (!rows.length) return null;
+    return h("ul", { class: "added" }, rows.map(function (r) {
+      return h("li", null, h("span", null, h("b", null, r[0]), " ", r[1]),
+        r[2] ? h("button", { type: "button", class: "x", "aria-label": r[0] + " hataiye", onclick: r[2] }, "Hataiye") : null);
+    }));
+  }
+  function addStaff() {
+    var f = view.querySelector("form.wiz");
+    var s = { name: f.nm.value.trim(), phone: f.phone.value.trim(), pin: f.pin.value, pin2: f.pin2.value };
+    var e = !s.name ? "Staff ka naam likhiye" : !tenDigits(s.phone) ? "Staff ka mobile 10 digit ka likhiye"
+      : !/^\d{4,6}$/.test(s.pin) ? "Staff ka PIN 4 se 6 number ka" : s.pin !== s.pin2 ? "Staff ke dono PIN ek jaise nahi" : "";
+    if (e) { werr(e); return e; }
+    W.staff.push(s); wstep();
+  }
+  function addParty() {
+    var f = view.querySelector("form.wiz");
+    var p = { name: f.nm.value.trim(), phone: f.phone.value.trim(), credit_limit: Number(f.limit.value || 0) };
+    var e = !p.name ? "Dukaan ka naam likhiye" : !tenDigits(p.phone) ? "WhatsApp number 10 digit ka likhiye" : p.credit_limit < 0 ? "Limit minus nahi" : "";
+    if (e) { werr(e); return e; }
+    W.parties.push(p); W.demo_parties = false; wstep();
+  }
+  function werr(msg) { var el = view.querySelector(".err"); if (el) el.textContent = msg; }
+  function wstep() {
+    var st = WSTEPS[W.step], last = W.step === WSTEPS.length - 1;
+    var err = h("p", { class: "err", role: "alert" });
+    var form = h("form", { class: "wiz auth", novalidate: true, onsubmit: function (e) {
+      e.preventDefault();
+      var bad = st.save && st.save(form);
+      if (bad) { err.textContent = bad; return; }
+      if (last) return wsave(err);
+      W.step++; wstep();
+    } },
+      h("ol", { class: "steps", "aria-label": "Kadam" }, WSTEPS.map(function (s, i) {
+        return h("li", { class: i < W.step ? "done" : i === W.step ? "now" : null, "aria-current": i === W.step ? "step" : null }, s.t);
+      })),
+      h("h1", null, (W.step + 1) + ". " + st.t),
+      st.body(), err,
+      h("div", { class: "nav" },
+        W.step ? h("button", { class: "btn quiet", type: "button", onclick: function () { W.step--; wstep(); } }, "Peeche") : null,
+        st.skip ? h("button", { class: "btn quiet", type: "button", onclick: function () { W.step++; wstep(); } }, "Chhodiye") : null,
+        h("button", { class: "btn primary big", type: "submit" }, last ? (W.edit ? "Save kariye" : "Dukaan shuru kariye") : "Aage")),
+      W.edit ? h("button", { class: "btn quiet", type: "button", onclick: function () { location.replace("/app/"); } }, "Bina badle wapas") : null);
+    view.textContent = "";
+    add(view, form);
+    window.scrollTo(0, 0);
+  }
+  function wsave(err) {
+    var body = { shop: W.shop, staff: W.staff, parties: W.parties, demo_parties: W.demo_parties,
+                 owner: W.owner, tally: W.tallyTouched ? W.tally : null };
+    var b = view.querySelector("button[type=submit]"); b.disabled = true;
+    api("/api/onboarding", { method: "POST", body: body }).then(function () {
+      toast(W.edit ? "Save ho gaya" : "Dukaan taiyaar hai");
+      history.replaceState(null, "", "/app/");
+      start();
+    }).catch(function (x) { err.textContent = x.message; b.disabled = false; });
+  }
+
+  function profile() {
+    var u = S.user, btn = document.getElementById("profileBtn");
+    btn.hidden = false;
+    btn.textContent = (u.short || u.name || "?").trim().charAt(0).toUpperCase();
+    btn.setAttribute("aria-label", "Profile: " + u.short);
+    btn.onclick = function () {
+      var old = document.getElementById("sheet");
+      if (old) { old.remove(); return; }
+      var sheet = h("div", { class: "sheet", id: "sheet", role: "dialog", "aria-label": "Profile" },
+        h("b", null, u.short || u.name),
+        h("span", null, (u.role === "owner" ? "Malik" : "Staff") + ", " + u.phone),
+        S.auth && S.auth.demo ? h("span", { class: "tag warn" }, "Demo dukaan") : null,
+        u.role === "owner" ? h("a", { class: "btn quiet", href: "/app/#setup", onclick: function (e) { e.preventDefault(); location.hash = "setup"; location.reload(); } }, "Dukaan setup") : null,
+        h("button", { class: "btn danger", type: "button", onclick: function () {
+          api("/api/auth/logout", { method: "POST" }).then(function () { location.replace("/app/"); });
+        } }, "Logout"));
+      document.body.appendChild(sheet);
+    };
+  }
+
   // ---------- start ----------
   try { var t = localStorage.getItem("oc-tab"); if (t && TABS[t]) S.tab = t; } catch (e) { /* private mode */ }
-  api("/api/bootstrap").then(function (b) {
-    var owner = (b.staff || []).filter(function (s) { return s.role === "owner"; })[0] || (b.staff || [])[0];
-    S.me = owner ? owner.phone : null;
-    document.getElementById("shop").textContent = (b.company && b.company.name) || b.name || "OpenCounter";
-    document.getElementById("who").textContent = owner ? owner.name.replace(/\s*\(.*\)/, "") + " ka app" : "Malik ka app";
-    S.hints = ((b.samples && b.samples.notes) || []).filter(function (n) { return n.line === "owner"; }).slice(0, 6);
-  }).catch(function () {}).then(function () { go(S.tab); connect(); });
+  function start() {
+    var sheet = document.getElementById("sheet"); if (sheet) sheet.remove();
+    return api("/api/auth/me").then(function (a) {
+      S.auth = a;
+      if (!a.user) return a.needs_onboarding ? wizard() : loginScreen();
+      S.user = a.user;
+      if (location.hash === "#setup" && a.user.role === "owner") return wizard();
+      openApp();
+    }).catch(function () { setLive(false); toast("Server se baat nahi hui"); });
+  }
+  function openApp() {
+    gateMode(false);
+    profile();
+    S.me = S.user.line_phone || S.user.phone;
+    api("/api/bootstrap").then(function (b) {
+      document.getElementById("shop").textContent = (b.company && b.company.name) || b.name || "OpenCounter";
+      document.getElementById("who").textContent = S.user.short + (isOwner() ? " (malik)" : " (staff)") + (S.auth.demo ? ", demo" : "");
+      S.hints = ((b.samples && b.samples.notes) || []).filter(function (n) { return n.line === "owner"; }).slice(0, 6);
+    }).catch(function () {}).then(function () {
+      go(S.tab);
+      if (!S.started) { S.started = true; connect(); } else refresh();
+    });
+  }
+  start();
 })();
