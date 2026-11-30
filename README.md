@@ -13,7 +13,15 @@ No keys, no cloud. Speech recognition, the Hindi voice, bill reading and a mock 
 2. Order line (Gupta): tap the sample "Maggi 3 packet, Parle-G 10 wala 2 peti", or hold the mic and say it. The bot asks which Maggi; tap the first option, then **Haan, sahi hai**. The bill is made, stock goes down, the GST bill with a UPI QR comes back, and the Sales voucher shows in the Tally panel.
 3. Owner line: tap the HUL bill photo, mark Vaseline "Ye hamara item nahi", then **Haan, chadha do**. Ask "Kya khatam ho raha hai?" and "Order bana do".
 
+4. Distributor's phone app: open http://localhost:8080/app/ (or tap **Malik ka app** in the header). It installs to the home screen (Chrome: "Install app", Safari: Share, then "Add to Home Screen").
+
 The line under the header always says what to tap next.
+
+## Who uses what
+- **Shopkeeper (retailer):** no app. They send voice notes to the distributor's WhatsApp number and get the bill back there.
+- **Distributor (owner):** the phone app at `/app/`, an installable PWA with five tabs: **Aaj** (today's sales, udhaar, and only the things waiting for his yes: held orders, payments, returns, supplier orders), **Orders** (bill, see the PDF, dispatched, delivered), **Stock** (search, low items first, how many cases to order), **Udhaar** (who owes how much against their limit, confirm payments) and **Bolo** (the owner line: hold the mic and talk). It updates live and opens without signal from its cached shell.
+- **Counter screen:** the page at `/`, for the computer at the counter or godown. It also shows two demo phones that stand in for WhatsApp in the demo.
+- **Accountant:** Tally, where every bill, purchase, receipt, PO and credit note arrives as a voucher.
 
 ## The problem
 Kirana owners restock by sending their wholesaler a WhatsApp voice note: "Bhaiya, 2 peti Parle-G, dedh peti Maggi, chhota wala 15 wala."

@@ -1,0 +1,17 @@
+{
+  "name": "OpenCounter Malik",
+  "short_name": "OpenCounter",
+  "description": "Distributor ka app: orders, stock, udhaar aur awaaz se kaam.",
+  "lang": "hi-Latn",
+  "start_url": "/app/",
+  "scope": "/app/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#EDECE7",
+  "theme_color": "#1D6B54",
+  "icons": [
+    {"src": "icon-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png"},
+    {"src": "icon-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}

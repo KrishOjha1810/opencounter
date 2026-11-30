@@ -496,3 +496,4 @@ svg { display: block; flex: none; }
   .flow li:nth-child(2)::after { display: none; }
   .role { min-height: 0; }
 }
+a.btn { text-decoration: none; }
