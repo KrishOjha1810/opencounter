@@ -94,7 +94,7 @@ Open `http://localhost:8080/api/health`: it should say `"whatsapp": "on"`.
 - **Test number.** Sends only to the up to 5 verified recipients, shows as a test business, and is meant for development. A real number needs business verification and a display name review.
 - **Voice replies** are sent as an OGG/Opus audio message, converted from the Hindi voice on the laptop. If the conversion is not possible, the reply goes as text only. The text bubble with the buttons is always sent too.
 - **Messages typed on the dashboard's demo phone** are not mirrored to WhatsApp (a business cannot send as the user), but the bot's replies to a mapped phone do go to that phone.
-- **Pricing.** Replies within the customer service window are free under Meta's pricing at the time of writing; templates are charged per message. Check Meta's pricing page before any real use.
+- **Pricing.** Since 1 Oct 2026 Meta gives each business number 1,000 free service (reply) messages a month; after that each is charged (reported at about 11.5 paise in India), and template messages are always charged. A payment method is needed beyond the free tier. Check Meta's pricing page before any real use.
 - **Placeholder numbers** in the sample data (+910000000xxx) are never sent to Meta. Only numbers that wrote to the test number, or that you mapped in, receive messages.
 
 ## Troubleshooting
